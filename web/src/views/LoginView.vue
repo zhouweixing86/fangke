@@ -1,9 +1,8 @@
 <template>
-  <div class="login-page">
+  <div class="login-page" :style="bgStyle">
     <div class="login-wrap">
       <div class="login-card">
         <div class="login-title">访客管理系统</div>
-        <div class="login-sub">管理后台 · 保安工作台</div>
         <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
           <el-form-item label="用户名" prop="username">
             <el-input v-model="form.username" placeholder="请输入用户名" autocomplete="username" />
@@ -28,9 +27,10 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { getLoginBgInfo } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import IcpFooter from '@/components/IcpFooter.vue'
 import SafetyPanel from '@/components/SafetyPanel.vue'
@@ -38,6 +38,27 @@ import SafetyPanel from '@/components/SafetyPanel.vue'
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()
+
+/** 登录页背景图：后台「运维中心 → 登录页背景」上传；未配置时用 CSS 渐变 */
+const bgStyle = ref<Record<string, string>>({})
+
+async function loadLoginBg() {
+  try {
+    const info = await getLoginBgInfo()
+    if (info.configured) {
+      bgStyle.value = {
+        // 叠一层半透明深色，保证白卡与文字在任意照片上都清晰
+        backgroundImage:
+          'linear-gradient(rgba(15, 30, 50, 0.55), rgba(15, 30, 50, 0.55)),' +
+          ` url(/api/public/login-bg?v=${info.version})`,
+        backgroundSize: 'cover',
+        backgroundPosition: 'center'
+      }
+    }
+  } catch {
+    // 读不到就用默认渐变，不影响登录
+  }
+}
 
 const formRef = ref<FormInstance>()
 const loading = ref(false)
@@ -62,6 +83,8 @@ async function submit() {
     loading.value = false
   }
 }
+
+onMounted(loadLoginBg)
 </script>
 
 <style scoped>

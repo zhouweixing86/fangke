@@ -31,7 +31,9 @@ public class ConfigAdminService {
             "retention.notification-days",
             "retention.job-log-days",
             "report.max-range-days",
-            "notify.sms-enabled");
+            "notify.sms-enabled",
+            /* 登录页背景图在对象存储里的 key（上传后自动写入，页面读 /api/public/login-bg） */
+            "login.bg");
 
     private static final Set<String> FORBIDDEN_WORDS = Set.of(
             "password", "passwd", "secret", "token", "key", "credential", "aksk");

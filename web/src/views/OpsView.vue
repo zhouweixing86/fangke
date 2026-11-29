@@ -92,18 +92,98 @@
             :total="notifyTotal" layout="total, prev, pager, next" @current-change="loadNotify" />
         </div>
       </el-tab-pane>
+
+      <el-tab-pane label="登录页背景" name="loginbg">
+        <div class="toolbar">
+          <el-button type="primary" :loading="bgUploading" @click="pickBg">选择图片并上传</el-button>
+          <el-button :disabled="!bg.configured" @click="resetBg">恢复默认背景</el-button>
+          <span class="spacer" />
+          <span class="text-muted">
+            支持 JPG / PNG / WebP，不超过 4MB；更新后登录页刷新即可看到（浏览器最多缓存 5 分钟）
+          </span>
+        </div>
+
+        <div class="bg-preview">
+          <img v-if="bg.configured" :src="bgUrl" alt="登录页背景预览" />
+          <div v-else class="bg-empty text-muted">当前使用默认渐变背景</div>
+        </div>
+        <div v-if="bg.configured" class="text-muted" style="margin-top: 8px">
+          当前背景更新于 {{ bg.updatedAt || '-' }}
+        </div>
+        <input ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp" style="display: none"
+          @change="onPickFile" />
+      </el-tab-pane>
     </el-tabs>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
-import { listJobCodes, listJobLog, listNotifications, runJob } from '@/api'
+import {
+  getLoginBgAdmin,
+  listJobCodes,
+  listJobLog,
+  listNotifications,
+  resetLoginBg,
+  runJob,
+  uploadLoginBg
+} from '@/api'
 import type { JobCodeOption, JobRunLogRow, NotificationRow } from '@/api/types'
 
-const tab = ref<'job' | 'notify'>('job')
+const tab = ref<'job' | 'notify' | 'loginbg'>('job')
+
+/* ---------------- 登录页背景 ---------------- */
+const bg = reactive({ configured: false, version: '', updatedAt: '' })
+const bgUrl = computed(() => `/api/public/login-bg?v=${bg.version}`)
+const fileInput = ref<HTMLInputElement>()
+const bgUploading = ref(false)
+
+async function loadBg() {
+  try {
+    Object.assign(bg, await getLoginBgAdmin())
+  } catch {
+    // 读取失败不影响其它页签
+  }
+}
+
+function pickBg() {
+  fileInput.value?.click()
+}
+
+async function onPickFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (file.size > 4 * 1024 * 1024) {
+    ElMessage.warning('图片不能超过 4MB')
+    return
+  }
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('读取文件失败'))
+    reader.readAsDataURL(file)
+  }).catch(() => '')
+  if (!dataUrl) return
+  bgUploading.value = true
+  try {
+    Object.assign(bg, await uploadLoginBg(file.type || 'image/jpeg', dataUrl))
+    ElMessage.success('已更新登录页背景')
+  } finally {
+    bgUploading.value = false
+  }
+}
+
+async function resetBg() {
+  const ok = await ElMessageBox.confirm('确定恢复默认渐变背景？', '提示', { type: 'warning' })
+    .catch(() => false)
+  if (!ok) return
+  Object.assign(bg, await resetLoginBg())
+  ElMessage.success('已恢复默认背景')
+}
 
 const codes = ref<JobCodeOption[]>([])
 const jobs = ref<JobRunLogRow[]>([])
@@ -185,7 +265,7 @@ async function loadNotify() {
 onMounted(async () => {
   codes.value = await listJobCodes()
   runCode.value = codes.value[0]?.code ?? ''
-  await Promise.all([loadJobs(), loadNotify()])
+  await Promise.all([loadJobs(), loadNotify(), loadBg()])
 })
 </script>
 
@@ -195,5 +275,21 @@ onMounted(async () => {
   font-size: 13px;
   line-height: 1.8;
   color: var(--el-text-color-regular);
+}
+
+.bg-preview {
+  margin-top: 8px;
+}
+.bg-preview img {
+  max-width: 100%;
+  max-height: 360px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+}
+.bg-empty {
+  padding: 48px 0;
+  text-align: center;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 6px;
 }
 </style>

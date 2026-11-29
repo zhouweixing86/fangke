@@ -648,3 +648,21 @@ export const getSafetyRulesAdmin = () => get<SafetyRulesAdminView>('/admin/safet
 
 export const saveSafetyRules = (items: string[]) =>
   put<{ count: number; updatedAt: string }>('/admin/safety/rules', { items })
+/* ---------------- 登录页背景图（C-119） ---------------- */
+
+export interface LoginBgInfo {
+  configured: boolean
+  version: string
+  updatedAt: string
+}
+
+/** 登录页用：判断是否配置了背景图（无需登录） */
+export const getLoginBgInfo = () => get<LoginBgInfo>('/public/login-bg/info')
+
+/** 管理端（运维中心）用 */
+export const getLoginBgAdmin = () => get<LoginBgInfo>('/admin/login-bg')
+
+export const uploadLoginBg = (contentType: string, base64: string) =>
+  post<LoginBgInfo>('/admin/login-bg', { contentType, base64 })
+
+export const resetLoginBg = () => del<LoginBgInfo>('/admin/login-bg')
