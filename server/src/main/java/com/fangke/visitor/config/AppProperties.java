@@ -557,10 +557,20 @@ public class AppProperties {
         private String resultTemplateId = "";
         /** 点击消息跳转的小程序页面。 */
         private String page = "pages/employee/approvals";
+        /**
+         * 待办模板「逻辑值 → 关键词」映射。
+         *
+         * <p>逻辑值：name 访客姓名 / no 预约单号 / purpose 来访事由 / start 开始时间 /
+         * end 结束时间 / range 时段文本 / result 结果 / reason 驳回原因 / now 当前时间 /
+         * progress 进度。关键词留空表示该逻辑值不下发（模板里没这个字段）。
+         */
         private Map<String, String> todoFields = new LinkedHashMap<>(Map.of(
-                "name", "thing1", "no", "character_string2", "time", "time3", "purpose", "thing4"));
+                "name", "thing1", "no", "character_string2",
+                "start", "time3", "end", "time4", "purpose", "thing5"));
+        /** 结果模板「逻辑值 → 关键词」映射。 */
         private Map<String, String> resultFields = new LinkedHashMap<>(Map.of(
-                "name", "thing1", "no", "character_string2", "result", "phrase3", "time", "time4"));
+                "name", "thing1", "no", "character_string2", "result", "phrase3",
+                "now", "time4", "reason", "thing5"));
 
         public boolean isEnabled() {
             return enabled;

@@ -83,6 +83,20 @@ fangke:
       todo-template-id: ${WX_SUBSCRIBE_TODO:}
       result-template-id: ${WX_SUBSCRIBE_RESULT:}
       page: ${WX_SUBSCRIBE_PAGE:pages/employee/approvals}
+      # 关键词映射：左边逻辑值固定，右边填公众平台「我的模板」里的关键词（如 thing1）；
+      # 留空表示模板里没有这个字段，就不下发。改这里只需重启服务，不用重新打包。
+      todo-fields:
+        name: ${WX_SUB_TODO_NAME:thing1}
+        no: ${WX_SUB_TODO_NO:character_string2}
+        start: ${WX_SUB_TODO_START:time3}
+        end: ${WX_SUB_TODO_END:time4}
+        purpose: ${WX_SUB_TODO_PURPOSE:thing5}
+      result-fields:
+        name: ${WX_SUB_RESULT_NAME:thing1}
+        no: ${WX_SUB_RESULT_NO:character_string2}
+        result: ${WX_SUB_RESULT_RESULT:phrase3}
+        now: ${WX_SUB_RESULT_TIME:time4}
+        reason: ${WX_SUB_RESULT_REASON:thing5}
 
   crypto:
     # 敏感字段加密：生产必须用环境变量注入，且两把密钥不同

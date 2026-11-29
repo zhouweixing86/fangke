@@ -58,8 +58,7 @@ public class DbNotifyPort implements NotifyPort {
             notifyService.notifyEmployee(employeeId, NotifyTemplates.APPROVAL_TODO, content,
                     "APPROVAL", appointment.getAppointmentNo(), null, true);
             // 站内之外再推一条微信订阅消息：审批人不进小程序也知道有活干（未授权时服务内部静默跳过）
-            wxSubscribeService.sendTodo(employeeId, visitorName, appointment.getAppointmentNo(),
-                    range(appointment), appointment.getPurpose());
+            wxSubscribeService.sendTodo(employeeId, visitInfo(appointment, visitorName));
         } catch (Exception e) {
             log.warn("待办通知失败 employee={} appointment={}：{}", employeeId, appointmentId, e.getMessage());
         }
@@ -79,8 +78,8 @@ public class DbNotifyPort implements NotifyPort {
             notifyService.notifyVisitor(appointment.getVisitorId(),
                     passed ? NotifyTemplates.APPROVAL_PASSED : NotifyTemplates.APPROVAL_REJECTED,
                     content, "APPOINTMENT", appointment.getAppointmentNo(), null, true);
-            wxSubscribeService.sendResult(appointment.getVisitorId(), visitorName,
-                    appointment.getAppointmentNo(), range(appointment), passed, reason);
+            wxSubscribeService.sendResult(appointment.getVisitorId(), visitInfo(appointment, visitorName),
+                    passed, reason);
         } catch (Exception e) {
             log.warn("审批结果通知失败 appointment={}：{}", appointmentId, e.getMessage());
         }
@@ -123,5 +122,17 @@ public class DbNotifyPort implements NotifyPort {
         }
         return RANGE.format(appointment.getStartTime()) + "-"
                 + RANGE.format(appointment.getEndTime()).substring(6);
+    }
+
+    /** 订阅消息用的结构化信息（起止时间分开给，模板要哪个由映射决定）。 */
+    private WxSubscribeService.VisitInfo visitInfo(Appointment appointment, String visitorName) {
+        DateTimeFormatter minute = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        return new WxSubscribeService.VisitInfo(
+                visitorName,
+                appointment.getAppointmentNo(),
+                appointment.getPurpose(),
+                appointment.getStartTime() == null ? "" : minute.format(appointment.getStartTime()),
+                appointment.getEndTime() == null ? "" : minute.format(appointment.getEndTime()),
+                range(appointment));
     }
 }

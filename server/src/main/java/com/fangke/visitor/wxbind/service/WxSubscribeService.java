@@ -13,6 +13,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -26,7 +28,8 @@ import java.util.Map;
  * <ul>
  *   <li>模板 ID 未配置、未配置 AppID/Secret、用户没授权（43101）时都**静默跳过**，
  *       绝不影响审批主流程；</li>
- *   <li>模板字段名用配置映射（{@code fangke.wx.subscribe.todo-fields}），换模板不改代码；</li>
+ *   <li>模板关键词各家不同，这里用「逻辑值 → 实际关键词」映射（{@code fangke.wx.subscribe.*}），
+ *       换模板/调字段只改配置，不改代码；</li>
  *   <li>字段值按微信长度限制截断（thing 20 / name 10 / phrase 5 / character_string 32）。</li>
  * </ul>
  */
@@ -36,6 +39,14 @@ public class WxSubscribeService {
     private static final Logger log = LoggerFactory.getLogger(WxSubscribeService.class);
     private static final String SEND_URL =
             "https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=";
+    private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    /**
+     * 一次来访的基础信息：与具体模板无关，模板用哪个由映射决定。
+     */
+    public record VisitInfo(String name, String no, String purpose,
+                            String start, String end, String range) {
+    }
 
     private final AppProperties props;
     private final WxacodeService wxacodeService;
@@ -64,38 +75,45 @@ public class WxSubscribeService {
     }
 
     /** 审批待办：发给审批人（员工绑定的微信）。 */
-    public void sendTodo(Long employeeId, String visitorName, String appointmentNo,
-                         String timeRange, String purpose) {
+    public void sendTodo(Long employeeId, VisitInfo info) {
         AppProperties.Subscribe sub = props.getWx().getSubscribe();
         if (!configured() || sub.getTodoTemplateId().isBlank() || employeeId == null) {
             return;
         }
         bindingRepository.findOpenidByEmployeeId(employeeId).ifPresent(openid -> {
-            Map<String, String> values = new LinkedHashMap<>();
-            values.put("name", visitorName == null ? "访客" : visitorName);
-            values.put("no", appointmentNo);
-            values.put("time", timeRange);
-            values.put("purpose", purpose);
+            Map<String, String> values = baseValues(info);
+            values.put("progress", "待审批");
+            values.put("now", MINUTE.format(LocalDateTime.now()));
             send("待办", sub.getTodoTemplateId(), sub.getTodoFields(), openid, values);
         });
     }
 
     /** 审批结果：发给访客（预约时绑定的微信）。 */
-    public void sendResult(Long visitorId, String visitorName, String appointmentNo,
-                           String timeRange, boolean passed, String reason) {
+    public void sendResult(Long visitorId, VisitInfo info, boolean passed, String reason) {
         AppProperties.Subscribe sub = props.getWx().getSubscribe();
         if (!configured() || sub.getResultTemplateId().isBlank() || visitorId == null) {
             return;
         }
         visitorRepository.findWxOpenidById(visitorId).ifPresent(openid -> {
-            Map<String, String> values = new LinkedHashMap<>();
-            values.put("name", visitorName == null ? "访客" : visitorName);
-            values.put("no", appointmentNo);
-            values.put("time", timeRange);
+            Map<String, String> values = baseValues(info);
             values.put("result", passed ? "已通过" : "已驳回");
-            values.put("reason", reason);
+            values.put("progress", passed ? "已通过" : "已驳回");
+            values.put("reason", reason == null ? "" : reason);
+            values.put("now", MINUTE.format(LocalDateTime.now()));
             send("结果", sub.getResultTemplateId(), sub.getResultFields(), openid, values);
         });
+    }
+
+    /** 与模板无关的逻辑值；某个逻辑值在映射里配了空关键词就不下发。 */
+    private Map<String, String> baseValues(VisitInfo info) {
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("name", info.name() == null ? "访客" : info.name());
+        values.put("no", info.no() == null ? "" : info.no());
+        values.put("purpose", info.purpose() == null ? "" : info.purpose());
+        values.put("start", info.start() == null ? "" : info.start());
+        values.put("end", info.end() == null ? "" : info.end());
+        values.put("range", info.range() == null ? "" : info.range());
+        return values;
     }
 
     private void send(String kind, String templateId, Map<String, String> fieldMap,
@@ -128,7 +146,7 @@ public class WxSubscribeService {
             var node = mapper.readTree(resp.body() == null ? "{}" : resp.body());
             int errcode = node.path("errcode").asInt(0);
             if (errcode != 0) {
-                // 43101：用户未授权/已用完一次性订阅；47003：模板参数不合法 —— 都不该影响业务
+                // 43101：用户未授权/已用完一次性订阅；47003：模板参数与模板关键词不匹配 —— 都不该影响业务
                 log.warn("订阅消息({})发送未成功 errcode={} errmsg={} openid={} template={}",
                         kind, errcode, node.path("errmsg").asText(""), mask(openid), templateId);
                 return;
@@ -148,8 +166,6 @@ public class WxSubscribeService {
             limit = 10;
         } else if (key.startsWith("phrase")) {
             limit = 5;
-        } else if (key.startsWith("character_string")) {
-            limit = 32;
         } else if (key.startsWith("number") || key.startsWith("amount") || key.startsWith("digit")) {
             limit = 32;
         }
