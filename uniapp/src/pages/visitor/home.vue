@@ -13,6 +13,7 @@
       <button v-if="approver" class="pill pill--approval" @click="goApprovals">
         我的审批<text v-if="pending > 0" class="badge">{{ pending }}</text>
       </button>
+      <view class="safety-link" @click="goSafety">安全作业“十个必须” ›</view>
     </view>
 
     <view class="wave wave--1" />
@@ -49,6 +50,10 @@ function goMine() {
 
 function goApprovals() {
   uni.navigateTo({ url: '/pages/employee/approvals' })
+}
+
+function goSafety() {
+  uni.navigateTo({ url: '/pages/visitor/safety' })
 }
 
 async function oneClickLogin() {
@@ -169,6 +174,14 @@ onShareTimeline(() => ({
   background: #1989fa;
   color: #ffffff;
   border-color: #1989fa;
+}
+
+/* 安全须知入口：次要链接，不抢主按钮 */
+.safety-link {
+  margin-top: 8rpx;
+  padding: 12rpx 8rpx;
+  font-size: 26rpx;
+  color: #f0a020;
 }
 
 .badge {

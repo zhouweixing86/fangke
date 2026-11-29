@@ -93,6 +93,12 @@ const router = createRouter({
           meta: { title: '预约查询', adminOnly: true }
         },
         {
+          path: 'safety',
+          name: 'safety',
+          component: () => import('@/views/SafetyView.vue'),
+          meta: { title: '安全须知', adminOnly: true }
+        },
+        {
           path: 'events',
           name: 'events',
           component: () => import('@/views/TrafficView.vue'),

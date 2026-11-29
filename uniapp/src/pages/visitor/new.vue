@@ -147,6 +147,11 @@
       <view v-else class="ph tips">随行人员跟随本人一起进出，无需单独刷证；二维码在「我的预约」里出示</view>
     </view>
 
+    <view class="safety-tip" @click="openSafety">
+      <text class="safety-text">作业安全提示：请先阅读</text>
+      <text class="safety-link">《安全作业“十个必须”》</text>
+    </view>
+
     <view class="consent" @click="agreed = !agreed">
       <view :class="['checkbox', agreed ? 'checked' : '']">
         <text v-if="agreed" class="tick">✓</text>
@@ -282,6 +287,10 @@ async function lookupHost() {
 
 function openPrivacy() {
   uni.navigateTo({ url: '/pages/visitor/privacy' })
+}
+
+function openSafety() {
+  uni.navigateTo({ url: '/pages/visitor/safety' })
 }
 
 async function submit() {
@@ -557,6 +566,19 @@ onShow(async () => {
 }
 
 /* 隐私政策勾选：未勾选不允许提交（C-112 / docs/26 B2） */
+.safety-tip {
+  margin-top: 30rpx;
+  text-align: center;
+  font-size: 25rpx;
+  color: #6b7280;
+}
+.safety-text {
+  color: #6b7280;
+}
+.safety-link {
+  color: #f0a020;
+}
+
 .consent {
   display: flex;
   align-items: center;

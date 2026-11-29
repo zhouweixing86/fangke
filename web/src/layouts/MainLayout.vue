@@ -143,6 +143,7 @@ const menuTree: MenuNode[] = [
       { path: '/visit', title: '来访登记', icon: 'Postcard', perm: 'visit:read' },
       { path: '/dict', title: '基础字典', icon: 'Collection', perm: 'visit:read' },
       { path: '/appointments', title: '预约查询', icon: 'Calendar', perm: 'appointment:read' },
+      { path: '/safety', title: '安全须知', icon: 'Warning', perm: 'visit:read' },
       { path: '/events', title: '通行记录', icon: 'Document', perm: 'event:read' },
       { path: '/blacklist', title: '黑名单', icon: 'CircleClose', perm: 'blacklist:read' }
     ]

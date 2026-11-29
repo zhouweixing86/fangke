@@ -615,3 +615,19 @@ export const trafficDetail = (personNo: string, date: string) =>
 /** 通行汇总导出 CSV（与列表同筛选口径，一人一天一行） */
 export const exportTrafficSummary = (params: Record<string, unknown>) =>
   http.get('/admin/traffic/summary/export', { params, responseType: 'blob' }) as unknown as Promise<Blob>
+/* ---------------- 公共信息（无需登录） ---------------- */
+
+export interface SafetyRuleItem {
+  no: number
+  title: string
+}
+
+export interface SafetyRulesView {
+  title: string
+  version: string
+  updatedAt: string
+  items: SafetyRuleItem[]
+}
+
+/** 安全作业「十个必须」：与小程序共用同一份后端配置（改文案只改后端 SafetyRules） */
+export const getSafetyRules = () => get<SafetyRulesView>('/public/safety-rules')
