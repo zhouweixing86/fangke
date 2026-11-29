@@ -46,7 +46,7 @@ export const wxLogin = (code: string) =>
     roleCodes?: string[]
     approver?: boolean
     bindingId?: number
-  }>('/app/auth/wx-login', { code })
+  }>('/app/auth/wx-login', { code }, { silent: true })
 
 /** 被访人手机号 → 自动匹配被访人（访客预约表单） */
 export const lookupEmployee = (phone: string) =>

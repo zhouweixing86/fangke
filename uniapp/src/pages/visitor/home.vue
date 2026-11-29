@@ -4,7 +4,7 @@
       <image class="logo" src="/static/logo.png" mode="aspectFit" />
       <text class="brand">访客预约</text>
       <text class="slogan">预约申请 · 到访通行</text>
-      <text class="build">构建版 2026-11-21</text>
+      <text class="build">构建版 2026-11-29</text>
     </view>
 
     <view class="actions">

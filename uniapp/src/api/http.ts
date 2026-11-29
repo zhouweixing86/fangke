@@ -43,7 +43,13 @@ function buildUrl(path: string): string {
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
-export function request<T>(method: Method, path: string, data?: unknown): Promise<T> {
+export interface RequestOptions {
+  /** 静默模式：失败时不弹 toast（用于后台静默登录等不需要打扰用户的请求） */
+  silent?: boolean
+}
+
+export function request<T>(method: Method, path: string, data?: unknown,
+  options?: RequestOptions): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const header: Record<string, string> = { 'Content-Type': 'application/json' }
     const token = getToken()
@@ -67,7 +73,7 @@ export function request<T>(method: Method, path: string, data?: unknown): Promis
           if (body.code === 0) {
             resolve(body.data as T)
           } else {
-            showToast(body.message || '请求失败')
+            if (!options?.silent) showToast(body.message || '请求失败')
             reject(new Error(body.message || '请求失败'))
           }
           return
@@ -75,13 +81,15 @@ export function request<T>(method: Method, path: string, data?: unknown): Promis
         if (status >= 200 && status < 300) {
           resolve(body as T)
         } else {
-          showToast('请求失败(' + status + ')')
+          if (!options?.silent) showToast('请求失败(' + status + ')')
           reject(new Error('HTTP ' + status))
         }
       },
       fail: (err) => {
         const msg = String((err as any)?.errMsg || '')
-        if (msg.indexOf('url not in domain list') >= 0) {
+        if (options?.silent) {
+          // 静默请求（如首页自动登录）失败不打扰用户，页面自己决定要不要提示
+        } else if (msg.indexOf('url not in domain list') >= 0) {
           // 真机上的开发版/体验版默认校验域名；用 IP + HTTP 测试时必须先「打开调试」
           showToast('域名未配置：请点右上角 ··· → 打开调试后重进')
         } else {
@@ -93,7 +101,7 @@ export function request<T>(method: Method, path: string, data?: unknown): Promis
   })
 }
 
-export const get = <T>(path: string, params?: Record<string, unknown>) => {
+export const get = <T>(path: string, params?: Record<string, unknown>, options?: RequestOptions) => {
   const query = params
     ? '?' +
       Object.entries(params)
@@ -101,8 +109,11 @@ export const get = <T>(path: string, params?: Record<string, unknown>) => {
         .map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v)))
         .join('&')
     : ''
-  return request<T>('GET', path + (query === '?' ? '' : query))
+  return request<T>('GET', path + (query === '?' ? '' : query), undefined, options)
 }
-export const post = <T>(path: string, data?: unknown) => request<T>('POST', path, data)
-export const put = <T>(path: string, data?: unknown) => request<T>('PUT', path, data)
-export const del = <T>(path: string) => request<T>('DELETE', path)
+export const post = <T>(path: string, data?: unknown, options?: RequestOptions) =>
+  request<T>('POST', path, data, options)
+export const put = <T>(path: string, data?: unknown, options?: RequestOptions) =>
+  request<T>('PUT', path, data, options)
+export const del = <T>(path: string, options?: RequestOptions) =>
+  request<T>('DELETE', path, undefined, options)

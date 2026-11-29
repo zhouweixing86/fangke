@@ -17,10 +17,13 @@ export async function ensureVisitorLogin(force = false): Promise<void> {
   if (!force && usable) {
     return
   }
-  const { result, code } = await withFreshWxCode((c) => wxLogin(c))
-  applyWxLogin(result)
+  const login = await withFreshWxCode((c) => wxLogin(c))
+  if (!login || !login.result) {
+    throw new Error('微信登录未返回结果')
+  }
+  applyWxLogin(login.result)
   // mock 模式下 openid 由 code 派生，必须复用同一个 code 才能保持身份稳定
-  cacheWxCode(code, !!result.mock)
+  cacheWxCode(login.code, !!login.result.mock)
 }
 
 /**

@@ -70,7 +70,7 @@ async function submit() {
   if (!/^1\d{10}$/.test(form.phone.trim())) return showToast('请填写正确的手机号')
   submitting.value = true
   try {
-    const { result, code } = await withFreshWxCode((c) =>
+    const bound = await withFreshWxCode((c) =>
       bindRole({
         token: token.value,
         wxCode: c,
@@ -78,10 +78,10 @@ async function submit() {
         phone: form.phone.trim()
       })
     )
-    applyWxLogin(result.login)
+    applyWxLogin(bound.result.login)
     // mock 模式才缓存 code（真实模式 code 一次性，缓存会导致下次 invalid code）
-    cacheWxCode(code, !!result.login?.mock)
-    bindRoles.value = result.roles
+    cacheWxCode(bound.code, !!bound.result.login?.mock)
+    bindRoles.value = bound.result.roles
     done.value = true
   } finally {
     submitting.value = false
