@@ -1,12 +1,14 @@
 package com.fangke.visitor.common.web;
 
 import com.fangke.visitor.common.ApiResponse;
-import com.fangke.visitor.common.SafetyRules;
+import com.fangke.visitor.safety.model.SafetyRule;
+import com.fangke.visitor.safety.service.SafetyRuleService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -19,14 +21,21 @@ import java.util.Map;
 @RequestMapping("/api/public")
 public class PublicInfoController {
 
-    /** 安全作业「十个必须」。 */
+    private final SafetyRuleService safetyRuleService;
+
+    public PublicInfoController(SafetyRuleService safetyRuleService) {
+        this.safetyRuleService = safetyRuleService;
+    }
+
+    /** 安全作业「十个必须」：内容由后台维护，小程序与管理端同源。 */
     @GetMapping("/safety-rules")
     public ApiResponse<Map<String, Object>> safetyRules() {
+        List<SafetyRule> rules = safetyRuleService.list();
         Map<String, Object> view = new LinkedHashMap<>();
-        view.put("title", SafetyRules.TITLE);
-        view.put("version", SafetyRules.VERSION);
-        view.put("updatedAt", SafetyRules.UPDATED_AT);
-        view.put("items", SafetyRules.RULES);
+        view.put("title", safetyRuleService.title());
+        view.put("version", "v1.0");
+        view.put("updatedAt", safetyRuleService.updatedAt());
+        view.put("items", rules);
         return ApiResponse.ok(view);
     }
 }

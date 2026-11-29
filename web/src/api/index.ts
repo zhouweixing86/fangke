@@ -631,3 +631,20 @@ export interface SafetyRulesView {
 
 /** 安全作业「十个必须」：与小程序共用同一份后端配置（改文案只改后端 SafetyRules） */
 export const getSafetyRules = () => get<SafetyRulesView>('/public/safety-rules')
+/** 管理端：安全作业十个必须（可编辑） */
+export interface SafetyRuleAdminItem {
+  id: number
+  no: number
+  title: string
+}
+
+export interface SafetyRulesAdminView {
+  title: string
+  updatedAt: string
+  items: SafetyRuleAdminItem[]
+}
+
+export const getSafetyRulesAdmin = () => get<SafetyRulesAdminView>('/admin/safety/rules')
+
+export const saveSafetyRules = (items: string[]) =>
+  put<{ count: number; updatedAt: string }>('/admin/safety/rules', { items })
