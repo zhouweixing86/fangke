@@ -67,6 +67,7 @@
       </el-header>
       <el-main class="main">
         <router-view />
+        <IcpFooter />
       </el-main>
     </el-container>
 
@@ -96,6 +97,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import IcpFooter from '@/components/IcpFooter.vue'
 import {
   changeOwnPassword,
   listMyNotifications,

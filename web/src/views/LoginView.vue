@@ -19,6 +19,7 @@
         首次部署请使用配置的初始管理员账号，登录后立即修改密码
       </div>
     </div>
+    <IcpFooter />
   </div>
 </template>
 
@@ -27,6 +28,7 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import IcpFooter from '@/components/IcpFooter.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
