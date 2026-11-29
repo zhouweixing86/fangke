@@ -121,6 +121,8 @@ async function load() {
     await ensureVisitorLogin()
     const count = await myApprovalCount()
     pending.value = count.pending || 0
+    // 有待办才提示授权：一次性订阅一条授权只能发一条，所以每次进页面（间隔 4 小时）都能补一次额度
+    refreshNeedSub()
     await loadStats()
     // 未读角标与当前 tab 无关：进页面就能看到有没有新消息
     try {
@@ -188,8 +190,12 @@ function open(item: Row) {
 /**
  * 订阅消息授权（docs/26 B1）：模板 ID 来自构建环境变量，没配就跳过。
  * 微信要求 requestSubscribeMessage 必须由用户点击触发，所以这里是横幅按钮而不是自动弹。
+ *
+ * <p>一次性订阅「一次授权只能收一条」，所以策略是：**有待办 + 距上次授权超过 4 小时**就提示一次，
+ * 让审批人一天里多点几次补额度；没有待办时不打扰。
  */
 const SUB_TODO = import.meta.env.VITE_WX_SUB_TODO || ''
+const SUB_COOLDOWN_MS = 4 * 3600 * 1000
 const needSub = ref(false)
 
 function refreshNeedSub() {
@@ -197,8 +203,8 @@ function refreshNeedSub() {
     needSub.value = false
     return
   }
-  const asked = uni.getStorageSync('wx_sub_todo_asked')
-  needSub.value = asked !== new Date().toISOString().slice(0, 10)
+  const last = Number(uni.getStorageSync('wx_sub_todo_at') || 0)
+  needSub.value = pending.value > 0 && (Date.now() - last > SUB_COOLDOWN_MS)
 }
 
 function onSubscribe() {
@@ -206,7 +212,7 @@ function onSubscribe() {
   uni.requestSubscribeMessage({
     tmplIds: [SUB_TODO],
     complete: () => {
-      uni.setStorageSync('wx_sub_todo_asked', new Date().toISOString().slice(0, 10))
+      uni.setStorageSync('wx_sub_todo_at', Date.now())
       needSub.value = false
     }
   })
@@ -217,7 +223,6 @@ function onSubscribe() {
 }
 
 onShow(() => {
-  refreshNeedSub()
   load()
 })
 onPullDownRefresh(async () => {

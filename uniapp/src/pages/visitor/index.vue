@@ -63,15 +63,16 @@ const loading = ref(false)
 
 /** 订阅消息（docs/26 B1）：模板 ID 来自构建环境变量，没配就不显示入口 */
 const SUB_RESULT = import.meta.env.VITE_WX_SUB_RESULT || ''
+const SUB_COOLDOWN_MS = 12 * 3600 * 1000
 const needSub = ref(false)
 
 function refreshNeedSub() {
-  if (!SUB_RESULT) {
+  if (!SUB_RESULT || list.value.length === 0) {
     needSub.value = false
     return
   }
-  const asked = uni.getStorageSync('wx_sub_result_asked')
-  needSub.value = asked !== new Date().toISOString().slice(0, 10)
+  const last = Number(uni.getStorageSync('wx_sub_result_at') || 0)
+  needSub.value = Date.now() - last > SUB_COOLDOWN_MS
 }
 
 /** 微信要求 requestSubscribeMessage 必须由用户点击触发，不能页面加载时自动调 */
@@ -80,8 +81,8 @@ function onSubscribe() {
   uni.requestSubscribeMessage({
     tmplIds: [SUB_RESULT],
     complete: () => {
-      // 无论同意还是拒绝，当天不再打扰
-      uni.setStorageSync('wx_sub_result_asked', new Date().toISOString().slice(0, 10))
+      // 无论同意还是拒绝，12 小时内不再打扰
+      uni.setStorageSync('wx_sub_result_at', Date.now())
       needSub.value = false
     }
   })
@@ -144,9 +145,9 @@ async function load() {
 }
 
 onShow(async () => {
-  refreshNeedSub()
   await ensureLogin()
   await load()
+  refreshNeedSub()
 })
 
 onPullDownRefresh(async () => {
