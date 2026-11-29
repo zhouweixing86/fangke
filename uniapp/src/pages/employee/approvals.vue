@@ -1,5 +1,11 @@
 <template>
   <view class="page">
+    <!-- 订阅消息授权必须由用户点击触发（微信限制），做成可点横幅 -->
+    <view v-if="needSub" class="sub-bar" @click="onSubscribe">
+      <text class="sub-text">开启微信提醒，有新待办第一时间收到</text>
+      <text class="sub-btn">开启</text>
+    </view>
+
     <view class="stats">
       <view class="stat"><text class="num">{{ stats.total }}</text><text class="cap">已审批</text></view>
       <view class="stat"><text class="num ok">{{ stats.approved }}</text><text class="cap">通过</text></view>
@@ -181,30 +187,38 @@ function open(item: Row) {
 
 /**
  * 订阅消息授权（docs/26 B1）：模板 ID 来自构建环境变量，没配就跳过。
- * 一天只弹一次，避免每次进页面都打扰。
+ * 微信要求 requestSubscribeMessage 必须由用户点击触发，所以这里是横幅按钮而不是自动弹。
  */
 const SUB_TODO = import.meta.env.VITE_WX_SUB_TODO || ''
-const SUB_RESULT = import.meta.env.VITE_WX_SUB_RESULT || ''
+const needSub = ref(false)
 
-function requestSubscribe() {
-  const tmplIds = [SUB_TODO, SUB_RESULT].filter((id) => !!id)
-  if (tmplIds.length === 0) return
-  const today = new Date().toISOString().slice(0, 10)
-  if (uni.getStorageSync('wx_sub_asked') === today) return
-  uni.setStorageSync('wx_sub_asked', today)
+function refreshNeedSub() {
+  if (!SUB_TODO) {
+    needSub.value = false
+    return
+  }
+  const asked = uni.getStorageSync('wx_sub_todo_asked')
+  needSub.value = asked !== new Date().toISOString().slice(0, 10)
+}
+
+function onSubscribe() {
   // #ifdef MP-WEIXIN
   uni.requestSubscribeMessage({
-    tmplIds,
-    fail: () => {
-      // 用户拒绝或模板未配置：静默忽略，不影响审批
+    tmplIds: [SUB_TODO],
+    complete: () => {
+      uni.setStorageSync('wx_sub_todo_asked', new Date().toISOString().slice(0, 10))
+      needSub.value = false
     }
   })
+  // #endif
+  // #ifndef MP-WEIXIN
+  needSub.value = false
   // #endif
 }
 
 onShow(() => {
+  refreshNeedSub()
   load()
-  requestSubscribe()
 })
 onPullDownRefresh(async () => {
   await load()
@@ -217,6 +231,31 @@ onPullDownRefresh(async () => {
   min-height: 100vh;
   background: #f5f6f8;
   padding: 24rpx;
+}
+
+/* 订阅消息授权横幅（可点） */
+.sub-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+  padding: 18rpx 22rpx;
+  background: #fff7e6;
+  border-radius: 14rpx;
+}
+.sub-text {
+  flex: 1;
+  font-size: 25rpx;
+  color: #8a5300;
+  line-height: 1.5;
+}
+.sub-btn {
+  margin-left: 16rpx;
+  padding: 8rpx 22rpx;
+  border-radius: 28rpx;
+  background: #f0a020;
+  color: #ffffff;
+  font-size: 25rpx;
 }
 
 .tabs {

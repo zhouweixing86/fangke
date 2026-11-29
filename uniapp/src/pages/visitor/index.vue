@@ -1,5 +1,11 @@
 <template>
   <view class="page">
+    <!-- 订阅消息授权必须由用户点击触发（微信限制），所以做成一条可点的横幅 -->
+    <view v-if="needSub" class="sub-bar" @click="onSubscribe">
+      <text class="sub-text">开启「审批结果」微信通知，通过/驳回第一时间知道</text>
+      <text class="sub-btn">开启</text>
+    </view>
+
     <view v-if="loading" class="hint">加载中…</view>
 
     <!-- 空态：对照江苏院小程序「无预约」样式 -->
@@ -55,6 +61,36 @@ const active = ref('all')
 const list = ref<AppointmentView[]>([])
 const loading = ref(false)
 
+/** 订阅消息（docs/26 B1）：模板 ID 来自构建环境变量，没配就不显示入口 */
+const SUB_RESULT = import.meta.env.VITE_WX_SUB_RESULT || ''
+const needSub = ref(false)
+
+function refreshNeedSub() {
+  if (!SUB_RESULT) {
+    needSub.value = false
+    return
+  }
+  const asked = uni.getStorageSync('wx_sub_result_asked')
+  needSub.value = asked !== new Date().toISOString().slice(0, 10)
+}
+
+/** 微信要求 requestSubscribeMessage 必须由用户点击触发，不能页面加载时自动调 */
+function onSubscribe() {
+  // #ifdef MP-WEIXIN
+  uni.requestSubscribeMessage({
+    tmplIds: [SUB_RESULT],
+    complete: () => {
+      // 无论同意还是拒绝，当天不再打扰
+      uni.setStorageSync('wx_sub_result_asked', new Date().toISOString().slice(0, 10))
+      needSub.value = false
+    }
+  })
+  // #endif
+  // #ifndef MP-WEIXIN
+  needSub.value = false
+  // #endif
+}
+
 function tagClass(status: number) {
   if (status === 35 || status === 40) return 'tag--ok'
   if (status === 20 || status === 25) return 'tag--warn'
@@ -108,6 +144,7 @@ async function load() {
 }
 
 onShow(async () => {
+  refreshNeedSub()
   await ensureLogin()
   await load()
 })
@@ -130,6 +167,31 @@ onShareAppMessage(() => ({
   background: #eef4fb;
   padding: 20rpx 24rpx 40rpx;
   box-sizing: border-box;
+}
+
+/* 订阅消息授权横幅（可点） */
+.sub-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16rpx;
+  padding: 18rpx 22rpx;
+  background: #fff7e6;
+  border-radius: 14rpx;
+}
+.sub-text {
+  flex: 1;
+  font-size: 25rpx;
+  color: #8a5300;
+  line-height: 1.5;
+}
+.sub-btn {
+  margin-left: 16rpx;
+  padding: 8rpx 22rpx;
+  border-radius: 28rpx;
+  background: #f0a020;
+  color: #ffffff;
+  font-size: 25rpx;
 }
 
 .hint {
