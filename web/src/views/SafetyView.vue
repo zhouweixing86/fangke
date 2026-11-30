@@ -1,58 +1,76 @@
 <template>
-  <div class="page-card">
-    <div class="head">
-      <div>
-        <div class="title">{{ data?.title || '二三五处安全作业“十个必须”' }}</div>
-        <div class="sub text-muted">
-          更新日期 {{ data?.updatedAt || '-' }} · 共 {{ rows.length }} 条
-          <span v-if="loading"> · 加载中…</span>
-          <span v-if="dirty" class="dirty"> · 有未保存的修改</span>
-        </div>
+  <div class="safety-page" :style="pageStyle">
+    <div class="doc">
+      <div class="doc-head">
+        <div class="doc-title">{{ data?.title || '二三五处安全作业“十个必须”' }}</div>
+        <div class="doc-sub">更新日期 {{ data?.updatedAt || '-' }}　·　共 {{ rows.length }} 条</div>
       </div>
-      <div class="ops">
-        <el-button :icon="Plus" @click="addRow">添加一条</el-button>
-        <el-button :icon="Refresh" :disabled="saving" @click="load">重新加载</el-button>
-        <el-button type="primary" :loading="saving" :disabled="!dirty" @click="save">保存</el-button>
-      </div>
-    </div>
 
-    <el-alert type="info" :closable="false" show-icon class="tip"
-      title="内容保存后小程序与管理端立即生效（小程序无需重新发版）；序号按当前顺序自动排列。" />
-
-    <el-table v-loading="loading" :data="rows" border stripe empty-text="暂无内容，点「添加一条」">
-      <el-table-column label="序号" width="80" align="center">
-        <template #default="{ $index }">
-          <span class="no">{{ $index + 1 }}</span>
+      <div class="toolbar no-print">
+        <template v-if="!editing">
+          <el-button :icon="Refresh" @click="load">刷新</el-button>
+          <el-button type="primary" :icon="Edit" @click="startEdit">编辑内容</el-button>
+          <span class="spacer" />
+          <span class="hint">内容保存后小程序与管理端立即生效，小程序无需重新发版</span>
         </template>
-      </el-table-column>
-      <el-table-column label="内容">
-        <template #default="{ row }">
+        <template v-else>
+          <el-button :icon="Plus" @click="addRow">添加一条</el-button>
+          <el-button :disabled="saving" @click="cancelEdit">取消</el-button>
+          <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+          <span class="spacer" />
+          <span class="hint">序号按当前顺序自动排列；只保留有内容的条目</span>
+        </template>
+      </div>
+
+      <div v-if="loading" class="loading">加载中…</div>
+
+      <!-- 阅读态：正式文档排版 -->
+      <ol v-else-if="!editing" class="rules">
+        <li v-for="(row, index) in rows" :key="index" class="rule">
+          <span class="rule-no">{{ index + 1 }}</span>
+          <span class="rule-text">{{ row.title }}</span>
+        </li>
+      </ol>
+
+      <!-- 编辑态：逐条编辑 + 排序 -->
+      <div v-else class="editor">
+        <div v-for="(row, index) in rows" :key="index" class="edit-row">
+          <span class="rule-no">{{ index + 1 }}</span>
           <el-input v-model="row.title" type="textarea" :autosize="{ minRows: 1, maxRows: 4 }"
-            maxlength="255" show-word-limit placeholder="请输入该条内容" @input="dirty = true" />
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="170" align="center">
-        <template #default="{ $index }">
-          <el-button link type="primary" :disabled="$index === 0" @click="move($index, -1)">上移</el-button>
-          <el-button link type="primary" :disabled="$index === rows.length - 1"
-            @click="move($index, 1)">下移</el-button>
-          <el-button link type="danger" @click="removeRow($index)">删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+            maxlength="255" show-word-limit placeholder="请输入该条内容" />
+          <div class="edit-ops">
+            <el-button link type="primary" :disabled="index === 0" @click="move(index, -1)">上移</el-button>
+            <el-button link type="primary" :disabled="index === rows.length - 1"
+              @click="move(index, 1)">下移</el-button>
+            <el-button link type="danger" @click="removeRow(index)">删除</el-button>
+          </div>
+        </div>
+        <div v-if="!rows.length" class="empty">暂无内容，点「添加一条」</div>
+      </div>
 
-    <div class="foot text-muted">
-      只有管理员能保存；保安等角色可以查看但不能修改。修改后请顺手通知现场，避免与纸质张贴版本不一致。
+      <div class="doc-foot">
+        进入厂区作业前请逐条确认；违反者按本单位安全管理规定处理。
+      </div>
+      <div class="doc-foot muted">
+        本页内容与小程序「安全作业“十个必须”」同源，由管理端维护。
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Refresh } from '@element-plus/icons-vue'
+import { Edit, Plus, Refresh } from '@element-plus/icons-vue'
 import { getSafetyRulesAdmin, saveSafetyRules } from '@/api'
+import safetyBg from '@/assets/safety-bg.jpg'
 
+/**
+ * 安全作业「十个必须」（docs/03 C-116 / C-117 / C-123）。
+ *
+ * <p>排版按正式公文样式：标题居中、编号悬挂缩进、行距放宽；
+ * 背景用指定图片并在其上盖一层白色半透明膜，保证任何底色下文字都清晰。
+ */
 interface Row {
   title: string
 }
@@ -61,34 +79,43 @@ const data = ref<{ title: string; updatedAt: string } | null>(null)
 const rows = ref<Row[]>([])
 const loading = ref(false)
 const saving = ref(false)
-const dirty = ref(false)
+const editing = ref(false)
+
+const pageStyle = computed(() => ({
+  // 只盖一层很淡的白膜：图片仍然看得见，文字靠下方白色文档卡片保证清晰。
+  // attachment: fixed 让图片按“视口”而不是按这张长页面铺满，否则页面一长图片就被放大到只剩一块模糊区域。
+  backgroundImage: `linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.38)), url(${safetyBg})`,
+  backgroundAttachment: 'fixed',
+  backgroundSize: 'cover',
+  backgroundPosition: 'center'
+}))
 
 async function load() {
-  if (dirty.value) {
-    const ok = await ElMessageBox.confirm('有未保存的修改，确定放弃并重新加载？', '提示', {
-      type: 'warning'
-    }).catch(() => false)
-    if (!ok) return
-  }
   loading.value = true
   try {
     const result = await getSafetyRulesAdmin()
     data.value = { title: result.title, updatedAt: result.updatedAt }
     rows.value = (result.items || []).map((item) => ({ title: item.title }))
-    dirty.value = false
   } finally {
     loading.value = false
   }
 }
 
+function startEdit() {
+  editing.value = true
+}
+
+function cancelEdit() {
+  editing.value = false
+  load()
+}
+
 function addRow() {
   rows.value.push({ title: '' })
-  dirty.value = true
 }
 
 function removeRow(index: number) {
   rows.value.splice(index, 1)
-  dirty.value = true
 }
 
 function move(index: number, delta: number) {
@@ -97,7 +124,6 @@ function move(index: number, delta: number) {
   const list = rows.value
   const [item] = list.splice(index, 1)
   list.splice(target, 0, item)
-  dirty.value = true
 }
 
 async function save() {
@@ -106,11 +132,15 @@ async function save() {
     ElMessage.warning('至少保留一条内容')
     return
   }
+  const ok = await ElMessageBox.confirm(`确认保存这 ${items.length} 条内容？小程序将立即生效。`, '保存确认', {
+    type: 'warning'
+  }).catch(() => false)
+  if (!ok) return
   saving.value = true
   try {
     const result = await saveSafetyRules(items)
     ElMessage.success(`已保存 ${result.count} 条`)
-    dirty.value = false
+    editing.value = false
     await load()
   } finally {
     saving.value = false
@@ -121,44 +151,159 @@ onMounted(load)
 </script>
 
 <style scoped>
-.head {
+.safety-page {
+  min-height: calc(100vh - 96px);
+  padding: 20px 16px 28px;
+  box-sizing: border-box;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: cover;
+  border-radius: 6px;
+}
+
+.doc {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 30px 44px 26px;
+  /* 白色卡片承载正文：图片再花，文字对比度也有保障 */
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  box-shadow: 0 2px 16px rgba(15, 30, 50, 0.1);
+}
+
+.doc-head {
+  text-align: center;
+  padding-bottom: 14px;
+  border-bottom: 2px solid #b3261e;
+}
+
+.doc-title {
+  font-family: 'SimHei', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  line-height: 1.6;
+  color: #1a1a1a;
+}
+
+.doc-sub {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #6b7280;
+  letter-spacing: 1px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 6px;
+}
+
+.toolbar .spacer {
+  flex: 1;
+}
+
+.hint {
+  font-size: 12px;
+  color: #909399;
+}
+
+.rules {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rule;
+}
+
+.rule {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  padding: 11px 0;
+  border-bottom: 1px dashed var(--el-border-color-lighter);
 }
-.title {
-  font-size: 18px;
+
+.rule:last-child {
+  border-bottom: none;
+}
+
+.rule-no {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-right: 14px;
+  border-radius: 50%;
+  background: #b3261e;
+  color: #fff;
+  font-family: 'Times New Roman', serif;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  line-height: 30px;
+  text-align: center;
 }
-.sub {
+
+.rule-text {
+  flex: 1;
+  font-size: 16px;
+  line-height: 1.95;
+  color: #222;
+  text-align: justify;
+  letter-spacing: 0.4px;
+}
+
+.doc-foot {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  font-size: 13px;
+  line-height: 1.8;
+  color: #444;
+  text-align: right;
+}
+
+.doc-foot.muted {
   margin-top: 6px;
+  padding-top: 0;
+  border-top: none;
   font-size: 12px;
+  color: #909399;
 }
-.dirty {
-  color: var(--el-color-warning);
+
+.editor {
+  margin-top: 16px;
 }
-.ops {
+
+.edit-row {
   display: flex;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--el-border-color-lighter);
 }
-.tip {
-  margin-bottom: 12px;
+
+.edit-row :deep(.el-textarea) {
+  flex: 1;
 }
-.no {
-  display: inline-block;
-  min-width: 22px;
-  padding: 0 6px;
-  border-radius: 11px;
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-  font-size: 12px;
-  line-height: 22px;
+
+.edit-ops {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding-top: 4px;
 }
-.foot {
-  margin-top: 12px;
-  font-size: 12px;
+
+.loading {
+  padding: 60px 0;
+  text-align: center;
+  font-size: 14px;
+  color: #909399;
+}
+
+.empty {
+  padding: 40px 0;
+  text-align: center;
+  font-size: 13px;
+  color: #909399;
 }
 </style>
