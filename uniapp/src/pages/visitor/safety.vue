@@ -7,8 +7,8 @@
       <view v-if="loading" class="hint">加载中…</view>
       <view v-else-if="!items.length" class="hint">内容加载失败，请下拉重试</view>
 
-      <view v-for="item in items" :key="item.no" class="rule">
-        <view class="no">{{ item.no }}</view>
+      <view v-for="(item, index) in items" :key="item.id || index" class="rule">
+        <view class="no">{{ item.sortNo || index + 1 }}</view>
         <text class="text">{{ item.title }}</text>
       </view>
     </view>
@@ -23,7 +23,8 @@ import { ref } from 'vue'
 import { safetyRules } from '@/api'
 
 interface RuleItem {
-  no: number
+  id: number
+  sortNo: number
   title: string
 }
 

@@ -1,5 +1,7 @@
 package com.fangke.visitor.safety.service;
 
+import com.fangke.visitor.admin.repository.AdminConfigRepository;
+import com.fangke.visitor.admin.service.ConfigAdminService;
 import com.fangke.visitor.common.BusinessException;
 import com.fangke.visitor.common.ErrorCode;
 import com.fangke.visitor.common.SafetyRules;
@@ -15,9 +17,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 安全作业「十个必须」：后台可编辑，小程序与管理端共用同一份内容（docs/03 C-117）。
+ * 安全作业「十个必须」：后台可编辑，小程序与管理端共用同一份内容（docs/03 C-117 / C-124）。
  *
- * <p>库里没有数据时回退到代码常量 {@link SafetyRules}，保证首次部署/清库后页面不空。
+ * <p>标题存在 {@code sys_config}（key = {@code safety.title}），正文存在 {@code safety_rule}；
+ * 库里没有数据时回退到代码常量 {@link SafetyRules}，保证首次部署/清库后页面不空。
  */
 @Service
 public class SafetyRuleService {
@@ -25,16 +28,29 @@ public class SafetyRuleService {
     private static final Logger log = LoggerFactory.getLogger(SafetyRuleService.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final int MAX_ITEMS = 50;
+    private static final int MAX_TITLE = 64;
+
+    /** 标题的配置项 key（已登记在 {@link ConfigAdminService} 的白名单里）。 */
+    public static final String TITLE_KEY = "safety.title";
 
     private final SafetyRuleRepository repository;
+    private final AdminConfigRepository configRepository;
+    private final ConfigAdminService configService;
 
-    public SafetyRuleService(SafetyRuleRepository repository) {
+    public SafetyRuleService(SafetyRuleRepository repository, AdminConfigRepository configRepository,
+                             ConfigAdminService configService) {
         this.repository = repository;
+        this.configRepository = configRepository;
+        this.configService = configService;
     }
 
-    /** 标题（固定文案）。 */
+    /** 标题：后台配置优先，没配过就用代码里的默认标题。 */
     public String title() {
-        return SafetyRules.TITLE;
+        return configRepository.find(TITLE_KEY)
+                .map(AdminConfigRepository.Row::configValue)
+                .map(String::trim)
+                .filter(text -> !text.isEmpty())
+                .orElse(SafetyRules.TITLE);
     }
 
     /** 当前生效的条目：优先库里的，空则回退常量。 */
@@ -57,9 +73,19 @@ public class SafetyRuleService {
                 .orElse(SafetyRules.UPDATED_AT);
     }
 
-    /** 整份覆盖保存（序号由后端重排）。 */
+    /** 整份覆盖保存（序号由后端重排），标题保持不变。 */
     @Transactional
     public void save(List<String> titles, Long operatorId) {
+        save(null, titles, operatorId);
+    }
+
+    /**
+     * 整份覆盖保存：标题（可为空=沿用当前标题）+ 条目。
+     *
+     * <p>标题也允许改，避免「换个单位名就得改代码重新发版」；改完小程序与管理端同时生效。
+     */
+    @Transactional
+    public void save(String title, List<String> titles, Long operatorId) {
         if (titles == null || titles.isEmpty()) {
             throw new BusinessException(ErrorCode.PARAM_MISSING, "至少保留一条内容");
         }
@@ -80,7 +106,15 @@ public class SafetyRuleService {
         if (cleaned.isEmpty()) {
             throw new BusinessException(ErrorCode.PARAM_MISSING, "至少保留一条内容");
         }
+        if (title != null) {
+            String text = title.trim();
+            if (text.length() > MAX_TITLE) {
+                throw new BusinessException(ErrorCode.PARAM_TOO_LONG, "标题不能超过 " + MAX_TITLE + " 字");
+            }
+            // 传空字符串表示「恢复默认标题」：存空值，title() 会回退到常量
+            configService.save(TITLE_KEY, text, "安全作业十个必须标题", operatorId);
+        }
         repository.replaceAll(cleaned, operatorId);
-        log.info("安全作业十个必须已更新：{} 条，操作人={}", cleaned.size(), operatorId);
+        log.info("安全作业十个必须已更新：{} 条，标题「{}」，操作人={}", cleaned.size(), title(), operatorId);
     }
 }

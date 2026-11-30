@@ -2,7 +2,9 @@
   <div class="safety-page" :style="pageStyle">
     <div class="doc">
       <div class="doc-head">
-        <div class="doc-title">{{ data?.title || '二三五处安全作业“十个必须”' }}</div>
+        <div v-if="!editing" class="doc-title">{{ data?.title || DEFAULT_TITLE }}</div>
+        <el-input v-else v-model="form.title" class="title-input" maxlength="64" show-word-limit
+          :placeholder="`留空则使用默认标题：${DEFAULT_TITLE}`" />
         <div class="doc-sub">更新日期 {{ data?.updatedAt || '-' }}　·　共 {{ rows.length }} 条</div>
       </div>
 
@@ -18,7 +20,7 @@
           <el-button :disabled="saving" @click="cancelEdit">取消</el-button>
           <el-button type="primary" :loading="saving" @click="save">保存</el-button>
           <span class="spacer" />
-          <span class="hint">序号按当前顺序自动排列；只保留有内容的条目</span>
+          <span class="hint">标题可直接修改（留空恢复默认）；序号按当前顺序自动排列，只保留有内容的条目</span>
         </template>
       </div>
 
@@ -59,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Edit, Plus, Refresh } from '@element-plus/icons-vue'
 import { getSafetyRulesAdmin, saveSafetyRules } from '@/api'
@@ -75,8 +77,12 @@ interface Row {
   title: string
 }
 
+/** 后端没配置标题时用的默认值（与 SafetyRules.TITLE 保持一致）。 */
+const DEFAULT_TITLE = '二三五处安全作业“十个必须”'
+
 const data = ref<{ title: string; updatedAt: string } | null>(null)
 const rows = ref<Row[]>([])
+const form = reactive({ title: '' })
 const loading = ref(false)
 const saving = ref(false)
 const editing = ref(false)
@@ -95,6 +101,7 @@ async function load() {
   try {
     const result = await getSafetyRulesAdmin()
     data.value = { title: result.title, updatedAt: result.updatedAt }
+    form.title = result.title
     rows.value = (result.items || []).map((item) => ({ title: item.title }))
   } finally {
     loading.value = false
@@ -127,18 +134,21 @@ function move(index: number, delta: number) {
 }
 
 async function save() {
+  const title = form.title.trim()
   const items = rows.value.map((r) => r.title.trim()).filter((t) => t !== '')
   if (items.length === 0) {
     ElMessage.warning('至少保留一条内容')
     return
   }
-  const ok = await ElMessageBox.confirm(`确认保存这 ${items.length} 条内容？小程序将立即生效。`, '保存确认', {
-    type: 'warning'
-  }).catch(() => false)
+  const ok = await ElMessageBox.confirm(
+    `确认保存「${title || DEFAULT_TITLE}」这 ${items.length} 条内容？小程序将立即生效。`,
+    '保存确认',
+    { type: 'warning' }
+  ).catch(() => false)
   if (!ok) return
   saving.value = true
   try {
-    const result = await saveSafetyRules(items)
+    const result = await saveSafetyRules(title, items)
     ElMessage.success(`已保存 ${result.count} 条`)
     editing.value = false
     await load()
@@ -192,6 +202,21 @@ onMounted(load)
   font-size: 13px;
   color: #6b7280;
   letter-spacing: 1px;
+}
+
+/* 编辑态：标题输入框与标题同字号居中，改完保存即对小程序生效 */
+.title-input {
+  max-width: 620px;
+  margin: 0 auto;
+}
+
+.title-input :deep(.el-input__inner) {
+  font-family: 'SimHei', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-align: center;
+  height: 46px;
 }
 
 .toolbar {

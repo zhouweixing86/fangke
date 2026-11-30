@@ -1,13 +1,16 @@
 <template>
   <div class="safety-panel">
     <div class="head">
-      <span class="title">{{ title }}</span>
+      <div class="title">{{ title }}</div>
       <span v-if="updatedAt" class="meta">更新 {{ updatedAt }}</span>
     </div>
     <div v-if="loading" class="placeholder">加载中…</div>
     <div v-else-if="!items.length" class="placeholder">暂无内容</div>
     <ol v-else class="list">
-      <li v-for="item in items" :key="item.no">{{ item.title }}</li>
+      <li v-for="(item, index) in items" :key="item.id || index">
+        <span class="no">{{ item.sortNo || index + 1 }}</span>
+        <span class="text">{{ item.title }}</span>
+      </li>
     </ol>
   </div>
 </template>
@@ -15,6 +18,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { getSafetyRules } from '@/api'
+import type { SafetyRuleItem } from '@/api'
 
 /**
  * 安全作业「十个必须」展示面板（只读）。
@@ -24,7 +28,7 @@ import { getSafetyRules } from '@/api'
  */
 const title = ref('二三五处安全作业“十个必须”')
 const updatedAt = ref('')
-const items = ref<{ no: number; title: string }[]>([])
+const items = ref<SafetyRuleItem[]>([])
 const loading = ref(false)
 
 async function load() {
@@ -56,34 +60,58 @@ onMounted(load)
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
 }
 .head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  position: relative;
+  text-align: center;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #b3261e;
 }
 .title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--el-color-primary);
+  font-family: 'SimHei', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 2px;
+  color: #1a1a1a;
 }
 .meta {
+  position: absolute;
+  right: 0;
+  bottom: 3px;
   font-size: 11px;
   color: var(--el-text-color-secondary);
   white-space: nowrap;
 }
 .list {
-  margin: 8px 0 0;
-  padding-left: 20px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
   max-height: 32vh;
   overflow-y: auto;
 }
 .list li {
-  font-size: 12px;
-  line-height: 1.7;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 12.5px;
+  line-height: 1.75;
   color: var(--el-text-color-regular);
-  margin-bottom: 2px;
+}
+.no {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: #b3261e;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.text {
+  flex: 1;
+  text-align: justify;
 }
 .placeholder {
   padding: 12px 0;

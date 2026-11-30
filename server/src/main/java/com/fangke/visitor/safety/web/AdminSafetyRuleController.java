@@ -41,14 +41,15 @@ public class AdminSafetyRuleController {
         return ApiResponse.ok(view);
     }
 
-    /** 整份保存：items 为按顺序排列的内容数组。 */
+    /** 整份保存：title 为标题（传空串=恢复默认标题），items 为按顺序排列的内容数组。 */
     @PutMapping("/rules")
     public ApiResponse<Map<String, Object>> save(@RequestBody SaveRequest body, HttpServletRequest request) {
         RoleGuard.requireAdmin(request);
         List<String> items = body == null || body.items() == null ? List.of() : body.items();
-        service.save(items, RoleGuard.currentUserId(request));
+        service.save(body == null ? null : body.title(), items, RoleGuard.currentUserId(request));
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("count", service.list().size());
+        view.put("title", service.title());
         view.put("updatedAt", service.updatedAt());
         return ApiResponse.ok(view);
     }
@@ -61,7 +62,7 @@ public class AdminSafetyRuleController {
         return item;
     }
 
-    /** 保存请求体：按顺序排列的内容数组。 */
-    public record SaveRequest(List<String> items) {
+    /** 保存请求体：标题 + 按顺序排列的内容数组。 */
+    public record SaveRequest(String title, List<String> items) {
     }
 }

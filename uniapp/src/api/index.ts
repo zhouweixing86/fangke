@@ -106,9 +106,13 @@ export const appDictOptions = () =>
 
 /** 安全作业「十个必须」（公共只读，无需登录；与管理端同源） */
 export const safetyRules = () =>
-  get<{ title: string; version: string; updatedAt: string; items: { no: number; title: string }[] }>(
-    '/public/safety-rules'
-  )
+  get<{
+    title: string
+    version: string
+    updatedAt: string
+    /** 后端字段是 sortNo（展示序号，从 1 开始） */
+    items: { id: number; sortNo: number; title: string }[]
+  }>('/public/safety-rules')
 
 export const createAppointment = (payload: Record<string, unknown>) =>
   post<AppointmentView>('/app/appointment', payload)

@@ -658,10 +658,14 @@ export interface VehicleEventRow {
   matchedType: number | null
   matchedTypeText: string
   matchedName: string
+  /** 人员编号（员工 E000123 / 访客 V2026…），未匹配时为空 */
+  personNo: string
   result: number
   resultText: string
   failReason: string
   photoKey: string
+  /** 抓拍图地址：相机外链或平台预签名地址，取不到时为空串 */
+  photoUrl: string
   deviceSn: string
 }
 

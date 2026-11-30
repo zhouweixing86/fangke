@@ -2,6 +2,7 @@
   <div class="page-card">
     <el-tabs v-model="activeTab" @tab-change="onTabChange">
       <el-tab-pane label="人员通行" name="traffic" />
+      <el-tab-pane label="车辆记录" name="vehicle" />
       <el-tab-pane label="拒绝记录" name="denied" />
     </el-tabs>
 
@@ -67,6 +68,95 @@
       <el-pagination v-model:current-page="page" v-model:page-size="size" :total="total"
         layout="total, prev, pager, next" @current-change="load" />
     </div>
+    </template>
+
+    <template v-else-if="activeTab === 'vehicle'">
+      <div class="toolbar">
+        <el-date-picker v-model="vehRange" type="daterange" value-format="YYYY-MM-DD"
+          start-placeholder="开始日期" end-placeholder="结束日期" style="width: 240px" />
+        <el-select v-model="vehOwnerType" placeholder="全部车辆" clearable style="width: 130px">
+          <el-option label="员工车辆" :value="1" />
+          <el-option label="访客车辆" :value="2" />
+          <el-option label="未登记车辆" :value="0" />
+        </el-select>
+        <el-select v-model="vehDirection" placeholder="全部方向" clearable style="width: 115px">
+          <el-option label="进场" :value="1" />
+          <el-option label="出场" :value="0" />
+        </el-select>
+        <el-select v-model="vehResult" placeholder="全部结果" clearable style="width: 115px">
+          <el-option label="放行" :value="1" />
+          <el-option label="拒绝" :value="0" />
+        </el-select>
+        <el-input v-model="vehKeyword" placeholder="车牌 / 姓名 / 人员编号" clearable
+          style="width: 200px" @keyup.enter="searchVehicle" />
+        <el-button type="primary" @click="searchVehicle">查询</el-button>
+        <el-button :icon="Refresh" @click="loadVehicle">刷新</el-button>
+        <span class="spacer" />
+        <span class="text-muted">一行 = 一辆车的一次进出；点抓拍图可放大</span>
+      </div>
+
+      <el-table v-loading="vehLoading" :data="vehRows" border stripe>
+        <el-table-column prop="eventTime" label="时间" width="165" sortable />
+        <el-table-column label="进出" width="85">
+          <template #default="{ row }">
+            <el-tag :type="vehDirectionTag(row.direction)" size="small">{{ row.directionText }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="plateNo" label="车牌" width="120" sortable />
+        <el-table-column label="车主" width="160">
+          <template #default="{ row }">
+            <template v-if="row.matchedName">
+              <span>{{ row.matchedName }}</span>
+              <el-tag :type="row.matchedType === 1 ? 'primary' : 'success'" size="small" class="ml4">
+                {{ row.matchedTypeText }}
+              </el-tag>
+            </template>
+            <el-tag v-else type="info" size="small" effect="plain">{{ row.matchedTypeText }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="人员编号" width="140">
+          <template #default="{ row }">
+            <span :class="{ 'text-muted': !row.personNo }">{{ row.personNo || '-' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="门点" width="140">
+          <template #default="{ row }">
+            <span>{{ row.gateName || '-' }}</span>
+            <span v-if="row.deviceSn" class="text-muted"> · {{ row.deviceSn }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="结果" width="100">
+          <template #default="{ row }">
+            <el-tooltip v-if="row.failReason" :content="row.failReason" placement="top">
+              <el-tag :type="row.result === 1 ? 'success' : 'danger'" size="small">
+                {{ row.resultText }}
+              </el-tag>
+            </el-tooltip>
+            <el-tag v-else :type="row.result === 1 ? 'success' : 'danger'" size="small">
+              {{ row.resultText }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="识别度" width="90">
+          <template #default="{ row }">
+            <span :class="{ 'text-muted': !row.confidence }">
+              {{ row.confidence ? row.confidence + '%' : '-' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="抓拍" width="90">
+          <template #default="{ row }">
+            <el-image v-if="row.photoUrl" :src="row.photoUrl" :preview-src-list="[row.photoUrl]"
+              fit="cover" style="width: 48px; height: 34px" preview-teleported />
+            <span v-else class="text-muted">-</span>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="pager">
+        <el-pagination v-model:current-page="vehPage" v-model:page-size="vehSize" :total="vehTotal"
+          layout="total, prev, pager, next" @current-change="loadVehicle" />
+      </div>
     </template>
 
     <template v-else>
@@ -245,13 +335,14 @@ import {
   listDepts,
   listEventMedia,
   listEvents,
+  listVehicleEvents,
   trafficDetail,
   trafficSummary
 } from '@/api'
-import type { DeptView, EventMedia, EventRow, TrafficDetail, TrafficRow } from '@/api/types'
+import type { DeptView, EventMedia, EventRow, TrafficDetail, TrafficRow, VehicleEventRow } from '@/api/types'
 
-/** 人员通行（汇总）/ 拒绝记录（失败明细） */
-const activeTab = ref<'traffic' | 'denied'>('traffic')
+/** 人员通行（汇总）/ 车辆记录（车闸）/ 拒绝记录（失败明细） */
+const activeTab = ref<'traffic' | 'vehicle' | 'denied'>('traffic')
 
 const loading = ref(false)
 const exporting = ref(false)
@@ -288,9 +379,56 @@ async function loadDenied() {
   }
 }
 
+/* ---------------- 车辆记录（车闸抓拍，C-124） ---------------- */
+const vehLoading = ref(false)
+const vehRows = ref<VehicleEventRow[]>([])
+const vehTotal = ref(0)
+const vehPage = ref(1)
+const vehSize = ref(20)
+const vehRange = ref<[string, string] | null>(null)
+const vehOwnerType = ref<number | undefined>(undefined)
+const vehDirection = ref<number | undefined>(undefined)
+const vehResult = ref<number | undefined>(undefined)
+const vehKeyword = ref('')
+
+async function loadVehicle() {
+  vehLoading.value = true
+  try {
+    const result = await listVehicleEvents({
+      from: vehRange.value?.[0],
+      to: vehRange.value?.[1],
+      ownerType: vehOwnerType.value,
+      direction: vehDirection.value,
+      result: vehResult.value,
+      keyword: vehKeyword.value || undefined,
+      page: vehPage.value,
+      size: vehSize.value
+    })
+    vehRows.value = result.list
+    vehTotal.value = result.total
+  } finally {
+    vehLoading.value = false
+  }
+}
+
+function searchVehicle() {
+  vehPage.value = 1
+  loadVehicle()
+}
+
+/** 车辆方向配色：进场绿、出场灰、双向(协议没给方向)黄。 */
+function vehDirectionTag(direction: number) {
+  if (direction === 1) return 'success'
+  if (direction === 0) return 'info'
+  return 'warning'
+}
+
 function onTabChange(name: string | number) {
   if (name === 'denied' && denyRows.value.length === 0) {
     loadDenied()
+  }
+  if (name === 'vehicle' && vehRows.value.length === 0) {
+    loadVehicle()
   }
 }
 
@@ -475,5 +613,9 @@ onMounted(async () => {
   width: 200px;
   height: 150px;
   border: 1px solid #e4e7ed;
+}
+
+.ml4 {
+  margin-left: 4px;
 }
 </style>

@@ -32,6 +32,8 @@ public class ConfigAdminService {
             "retention.job-log-days",
             "report.max-range-days",
             "notify.sms-enabled",
+            /* 安全作业「十个必须」的标题（docs/03 C-124，为空则用代码里的默认标题） */
+            "safety.title",
             /* 登录页背景图在对象存储里的 key（上传后自动写入，页面读 /api/public/login-bg） */
             "login.bg");
 

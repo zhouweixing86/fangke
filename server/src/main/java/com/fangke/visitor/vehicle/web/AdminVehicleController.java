@@ -48,6 +48,7 @@ public class AdminVehicleController {
     private final com.fangke.visitor.config.AppProperties props;
     private final VehicleMqttPlateStateRepository stateRepository;
     private final VehicleMqttService mqttService;
+    private final com.fangke.visitor.storage.StorageService storage;
 
     public AdminVehicleController(VehicleEventRepository eventRepository, GateService gateService,
                                   VehicleDeviceService deviceService, VehiclePlateService plateService,
@@ -55,7 +56,8 @@ public class AdminVehicleController {
                                   com.fangke.visitor.device.pull.ProbeCapture probeCapture,
                                   com.fangke.visitor.config.AppProperties props,
                                   VehicleMqttPlateStateRepository stateRepository,
-                                  VehicleMqttService mqttService) {
+                                  VehicleMqttService mqttService,
+                                  com.fangke.visitor.storage.StorageService storage) {
         this.eventRepository = eventRepository;
         this.gateService = gateService;
         this.deviceService = deviceService;
@@ -66,6 +68,7 @@ public class AdminVehicleController {
         this.props = props;
         this.stateRepository = stateRepository;
         this.mqttService = mqttService;
+        this.storage = storage;
     }
 
     /**
@@ -244,21 +247,32 @@ public class AdminVehicleController {
         return ApiResponse.ok(Map.of("cleared", true));
     }
 
+    /**
+     * 车辆通行记录（docs/03 C-124「车辆记录」页签）。
+     *
+     * <p>{@code ownerType}：1 员工 / 2 访客 / 0 未匹配（车牌不在名单里）；
+     * {@code direction}：1 进场 / 0 出场；{@code keyword} 同时匹配车牌、姓名、人员编号。
+     */
     @GetMapping("/event")
     public ApiResponse<PageResult<Map<String, Object>>> list(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) String plateNo,
+            @RequestParam(required = false) Integer ownerType,
+            @RequestParam(required = false) Integer direction,
             @RequestParam(required = false) Long gateId,
             @RequestParam(required = false) Integer result,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 100);
+        VehicleEventRepository.Query query = new VehicleEventRepository.Query(
+                from, to, plateNo, ownerType, direction, gateId, result, keyword);
         List<Map<String, Object>> list = eventRepository
-                .search(from, to, plateNo, gateId, result, (safePage - 1) * safeSize, safeSize)
+                .search(query, (safePage - 1) * safeSize, safeSize)
                 .stream().map(this::toView).toList();
-        long total = eventRepository.count(from, to, plateNo, gateId, result);
+        long total = eventRepository.count(query);
         return ApiResponse.ok(PageResult.of(total, safePage, safeSize, list));
     }
 
@@ -271,7 +285,8 @@ public class AdminVehicleController {
         };
     }
 
-    private Map<String, Object> toView(VehicleEvent e) {        Map<String, Object> view = new LinkedHashMap<>();
+    private Map<String, Object> toView(VehicleEvent e) {
+        Map<String, Object> view = new LinkedHashMap<>();
         view.put("id", e.id());
         view.put("plateNo", e.plateNo());
         view.put("gateId", e.gateId() == null ? 0L : e.gateId());
@@ -283,12 +298,28 @@ public class AdminVehicleController {
         view.put("matchedType", e.matchedType());
         view.put("matchedTypeText", VehicleEvent.typeText(e.matchedType()));
         view.put("matchedName", e.matchedName() == null ? "" : e.matchedName());
+        view.put("personNo", e.personNo() == null ? "" : e.personNo());
         view.put("result", e.resultStatus());
         view.put("resultText", e.resultStatus() == VehicleEvent.RESULT_PASS ? "放行" : "拒绝");
         view.put("failReason", e.failReason() == null ? "" : e.failReason());
         view.put("photoKey", e.photoKey() == null ? "" : e.photoKey());
-        view.put("photoUrl", e.photoUrl() == null ? "" : e.photoUrl());
+        view.put("photoUrl", photoUrlOf(e.photoUrl(), e.photoKey()));
         view.put("deviceSn", e.deviceSn() == null ? "" : e.deviceSn());
         return view;
+    }
+
+    /** 抓拍图地址：优先相机给的外链（OSS，可能已失效），没有再拿平台自己存的图生成临时链接。 */
+    private String photoUrlOf(String photoUrl, String photoKey) {
+        if (photoUrl != null && !photoUrl.isBlank()) {
+            return photoUrl;
+        }
+        if (photoKey == null || photoKey.isBlank() || !storage.configured()) {
+            return "";
+        }
+        try {
+            return storage.presignGet(photoKey, null);
+        } catch (Exception ex) {
+            return "";
+        }
     }
 }

@@ -618,7 +618,9 @@ export const exportTrafficSummary = (params: Record<string, unknown>) =>
 /* ---------------- 公共信息（无需登录） ---------------- */
 
 export interface SafetyRuleItem {
-  no: number
+  id: number
+  /** 展示序号，从 1 开始（后端字段名 sortNo，不是 no） */
+  sortNo: number
   title: string
 }
 
@@ -646,8 +648,8 @@ export interface SafetyRulesAdminView {
 
 export const getSafetyRulesAdmin = () => get<SafetyRulesAdminView>('/admin/safety/rules')
 
-export const saveSafetyRules = (items: string[]) =>
-  put<{ count: number; updatedAt: string }>('/admin/safety/rules', { items })
+export const saveSafetyRules = (title: string, items: string[]) =>
+  put<{ count: number; title: string; updatedAt: string }>('/admin/safety/rules', { title, items })
 /* ---------------- 登录页背景图（C-119） ---------------- */
 
 export interface LoginBgInfo {

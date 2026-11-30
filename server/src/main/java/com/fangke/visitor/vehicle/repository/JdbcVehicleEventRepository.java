@@ -5,10 +5,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
-import java.sql.Date;
 import java.sql.Timestamp;
 import java.sql.Types;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -113,10 +111,9 @@ public class JdbcVehicleEventRepository implements VehicleEventRepository {
     }
 
     @Override
-    public List<VehicleEvent> search(LocalDate from, LocalDate to, String plateNo, Long gateId,
-                                     Integer resultStatus, int offset, int limit) {
+    public List<VehicleEvent> search(Query query, int offset, int limit) {
         List<Object> args = new ArrayList<>();
-        String where = where(from, to, plateNo, gateId, resultStatus, args);
+        String where = buildWhere(query, args);
         args.add(limit);
         args.add(offset);
         return jdbc.query(SELECT + where + " ORDER BY event_time DESC, id DESC LIMIT ? OFFSET ?",
@@ -124,36 +121,58 @@ public class JdbcVehicleEventRepository implements VehicleEventRepository {
     }
 
     @Override
-    public long count(LocalDate from, LocalDate to, String plateNo, Long gateId, Integer resultStatus) {
+    public long count(Query query) {
         List<Object> args = new ArrayList<>();
-        String where = where(from, to, plateNo, gateId, resultStatus, args);
+        String where = buildWhere(query, args);
         Long count = jdbc.queryForObject("SELECT COUNT(1) FROM vehicle_event " + where, Long.class,
                 args.toArray());
         return count == null ? 0 : count;
     }
 
-    private String where(LocalDate from, LocalDate to, String plateNo, Long gateId,
-                         Integer resultStatus, List<Object> args) {
+    /**
+     * 拼查询条件（包内可见便于单测）。
+     *
+     * <p>注意 {@code matchedType = 0} 表示「未匹配」——库里存的是 NULL，不能写成 {@code matched_type = 0}。
+     */
+    static String buildWhere(Query query, List<Object> args) {
         StringBuilder sql = new StringBuilder(" WHERE 1 = 1");
-        if (from != null) {
+        if (query.from() != null) {
             sql.append(" AND event_time >= ?");
-            args.add(Timestamp.valueOf(from.atStartOfDay()));
+            args.add(Timestamp.valueOf(query.from().atStartOfDay()));
         }
-        if (to != null) {
+        if (query.to() != null) {
             sql.append(" AND event_time < ?");
-            args.add(Timestamp.valueOf(to.plusDays(1).atStartOfDay()));
+            args.add(Timestamp.valueOf(query.to().plusDays(1).atStartOfDay()));
         }
-        if (plateNo != null && !plateNo.isBlank()) {
+        if (query.plateNo() != null && !query.plateNo().isBlank()) {
             sql.append(" AND plate_no LIKE ?");
-            args.add("%" + plateNo.trim().toUpperCase() + "%");
+            args.add("%" + query.plateNo().trim().toUpperCase() + "%");
         }
-        if (gateId != null) {
+        // 0 表示「未匹配」（matched_type 为 NULL）：SQL 里 NULL = ? 永远不成立，必须单独写 IS NULL
+        if (query.matchedType() != null && query.matchedType() == 0) {
+            sql.append(" AND matched_type IS NULL");
+        } else if (query.matchedType() != null) {
+            sql.append(" AND matched_type = ?");
+            args.add(query.matchedType());
+        }
+        if (query.direction() != null) {
+            sql.append(" AND direction = ?");
+            args.add(query.direction());
+        }
+        if (query.gateId() != null) {
             sql.append(" AND gate_id = ?");
-            args.add(gateId);
+            args.add(query.gateId());
         }
-        if (resultStatus != null) {
+        if (query.resultStatus() != null) {
             sql.append(" AND result_status = ?");
-            args.add(resultStatus);
+            args.add(query.resultStatus());
+        }
+        if (query.keyword() != null && !query.keyword().isBlank()) {
+            sql.append(" AND (plate_no LIKE ? OR matched_name LIKE ? OR person_no LIKE ?)");
+            String like = "%" + query.keyword().trim() + "%";
+            args.add(like);
+            args.add(like);
+            args.add(like);
         }
         return sql.toString();
     }
