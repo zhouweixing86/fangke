@@ -71,7 +71,7 @@ import safetyBg from '@/assets/safety-bg.jpg'
  * 安全作业「十个必须」（docs/03 C-116 / C-117 / C-123）。
  *
  * <p>排版按正式公文样式：标题居中、编号悬挂缩进、行距放宽；
- * 背景用指定图片并在其上盖一层白色半透明膜，保证任何底色下文字都清晰。
+ * 背景直接用指定图片（不做白底），文字压在图上并加阴影保证清晰。
  */
 interface Row {
   title: string
@@ -88,9 +88,9 @@ const saving = ref(false)
 const editing = ref(false)
 
 const pageStyle = computed(() => ({
-  // 只盖一层很淡的白膜：图片仍然看得见，文字靠下方白色文档卡片保证清晰。
+  // 直接用指定背景图铺底，不再盖白膜；只在图上压一层很淡的暗色，保证白字在任何位置都看得清。
   // attachment: fixed 让图片按“视口”而不是按这张长页面铺满，否则页面一长图片就被放大到只剩一块模糊区域。
-  backgroundImage: `linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.38)), url(${safetyBg})`,
+  backgroundImage: `linear-gradient(rgba(10, 16, 26, 0.42), rgba(10, 16, 24, 0.55)), url(${safetyBg})`,
   backgroundAttachment: 'fixed',
   backgroundSize: 'cover',
   backgroundPosition: 'center'
@@ -175,17 +175,16 @@ onMounted(load)
   max-width: 860px;
   margin: 0 auto;
   padding: 30px 44px 26px;
-  /* 白色卡片承载正文：图片再花，文字对比度也有保障 */
-  background: rgba(255, 255, 255, 0.97);
-  border: 1px solid var(--el-border-color-lighter);
+  /* 不做白色卡片：文字直接压在背景图上 */
+  background: transparent;
+  border: none;
   border-radius: 8px;
-  box-shadow: 0 2px 16px rgba(15, 30, 50, 0.1);
 }
 
 .doc-head {
   text-align: center;
   padding-bottom: 14px;
-  border-bottom: 2px solid #b3261e;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.9);
 }
 
 .doc-title {
@@ -194,14 +193,16 @@ onMounted(load)
   font-weight: 700;
   letter-spacing: 3px;
   line-height: 1.6;
-  color: #1a1a1a;
+  color: #fff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.9);
 }
 
 .doc-sub {
   margin-top: 8px;
   font-size: 13px;
-  color: #6b7280;
+  color: rgba(255, 255, 255, 0.88);
   letter-spacing: 1px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
 }
 
 /* 编辑态：标题输入框与标题同字号居中，改完保存即对小程序生效 */
@@ -232,7 +233,8 @@ onMounted(load)
 
 .hint {
   font-size: 12px;
-  color: #909399;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 }
 
 .rules {
@@ -246,7 +248,7 @@ onMounted(load)
   display: flex;
   align-items: flex-start;
   padding: 11px 0;
-  border-bottom: 1px dashed var(--el-border-color-lighter);
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.28);
 }
 
 .rule:last-child {
@@ -259,32 +261,35 @@ onMounted(load)
   height: 30px;
   margin-right: 14px;
   border-radius: 50%;
-  background: #b3261e;
-  color: #fff;
+  background: #fff;
+  color: #b3261e;
   font-family: 'Times New Roman', serif;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 30px;
   text-align: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 .rule-text {
   flex: 1;
   font-size: 16px;
   line-height: 1.95;
-  color: #222;
+  color: #fff;
   text-align: justify;
   letter-spacing: 0.4px;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.85);
 }
 
 .doc-foot {
   margin-top: 20px;
   padding-top: 12px;
-  border-top: 1px solid var(--el-border-color-lighter);
+  border-top: 1px solid rgba(255, 255, 255, 0.3);
   font-size: 13px;
   line-height: 1.8;
-  color: #444;
+  color: rgba(255, 255, 255, 0.92);
   text-align: right;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
 }
 
 .doc-foot.muted {
@@ -292,7 +297,7 @@ onMounted(load)
   padding-top: 0;
   border-top: none;
   font-size: 12px;
-  color: #909399;
+  color: rgba(255, 255, 255, 0.7);
 }
 
 .editor {
@@ -304,7 +309,7 @@ onMounted(load)
   align-items: flex-start;
   gap: 12px;
   padding: 12px 0;
-  border-bottom: 1px dashed var(--el-border-color-lighter);
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.28);
 }
 
 .edit-row :deep(.el-textarea) {
@@ -322,13 +327,13 @@ onMounted(load)
   padding: 60px 0;
   text-align: center;
   font-size: 14px;
-  color: #909399;
+  color: rgba(255, 255, 255, 0.85);
 }
 
 .empty {
   padding: 40px 0;
   text-align: center;
   font-size: 13px;
-  color: #909399;
+  color: rgba(255, 255, 255, 0.8);
 }
 </style>

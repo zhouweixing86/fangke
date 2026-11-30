@@ -1,5 +1,5 @@
 <template>
-  <div class="safety-panel">
+  <div class="safety-panel" :style="panelStyle">
     <div class="head">
       <div class="title">{{ title }}</div>
       <span v-if="updatedAt" class="meta">更新 {{ updatedAt }}</span>
@@ -19,6 +19,7 @@
 import { onMounted, ref } from 'vue'
 import { getSafetyRules } from '@/api'
 import type { SafetyRuleItem } from '@/api'
+import safetyBg from '@/assets/safety-bg.jpg'
 
 /**
  * 安全作业「十个必须」展示面板（只读）。
@@ -30,6 +31,14 @@ const title = ref('二三五处安全作业“十个必须”')
 const updatedAt = ref('')
 const items = ref<SafetyRuleItem[]>([])
 const loading = ref(false)
+
+/**
+ * 面板直接用指定背景图铺底（不做白底），文字压在图上：
+ * 只压一层很淡的暗色，保证任何底色下文字都能看清。
+ */
+const panelStyle = {
+  backgroundImage: `linear-gradient(rgba(10, 16, 26, 0.46), rgba(10, 16, 24, 0.58)), url(${safetyBg})`
+}
 
 async function load() {
   loading.value = true
@@ -55,15 +64,20 @@ onMounted(load)
   margin: 0 auto;
   padding: 16px 20px 14px;
   box-sizing: border-box;
-  background: rgba(255, 255, 255, 0.96);
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
+  /* 背景图由 panelStyle 绑定：图片铺满、不做白底 */
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
 }
 .head {
   position: relative;
   text-align: center;
   padding-bottom: 10px;
-  border-bottom: 2px solid #b3261e;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.88);
 }
 .title {
   font-family: 'SimHei', 'Microsoft YaHei', 'PingFang SC', sans-serif;
@@ -71,15 +85,17 @@ onMounted(load)
   font-weight: 700;
   line-height: 1.5;
   letter-spacing: 2px;
-  color: #1a1a1a;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 1px rgba(0, 0, 0, 0.9);
 }
 .meta {
   position: absolute;
   right: 0;
   bottom: 3px;
   font-size: 11px;
-  color: var(--el-text-color-secondary);
+  color: rgba(255, 255, 255, 0.82);
   white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
 }
 .list {
   margin: 10px 0 0;
@@ -95,7 +111,7 @@ onMounted(load)
   padding: 3px 0;
   font-size: 12.5px;
   line-height: 1.75;
-  color: var(--el-text-color-regular);
+  color: #fff;
 }
 .no {
   flex: none;
@@ -103,20 +119,22 @@ onMounted(load)
   height: 18px;
   margin-top: 2px;
   border-radius: 50%;
-  background: #b3261e;
-  color: #fff;
+  background: #fff;
+  color: #b3261e;
   font-size: 11px;
+  font-weight: 600;
   line-height: 18px;
   text-align: center;
 }
 .text {
   flex: 1;
   text-align: justify;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85), 0 0 1px rgba(0, 0, 0, 0.85);
 }
 .placeholder {
   padding: 12px 0;
   font-size: 12px;
-  color: var(--el-text-color-placeholder);
+  color: rgba(255, 255, 255, 0.8);
   text-align: center;
 }
 </style>
