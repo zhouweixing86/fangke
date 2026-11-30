@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>人脸识别与车辆识别系统验收报告</title>
+<style>
+  /* 打印说明：浏览器打开本文件 → Ctrl+P → 目标"另存为 PDF" → 纸张 A4 → 勾选"背景图形"。 */
+  @page { size: A4; margin: 18mm 16mm 16mm 16mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; max-width: 190mm; padding: 8mm 0 0;
+    font-family: "SimSun", "宋体", "Microsoft YaHei", serif;
+    font-size: 10.5pt; line-height: 1.75; color: #111;
+  }
+  h1 { font-family: "SimHei", "黑体", sans-serif; font-size: 20pt; text-align: center; letter-spacing: 4px; margin: 0 0 4px; }
+  .subtitle { text-align: center; font-size: 11pt; color: #444; letter-spacing: 2px; margin-bottom: 18px; }
+  h2 { font-family: "SimHei", "黑体", sans-serif; font-size: 13pt; margin: 22px 0 8px; padding-bottom: 4px; border-bottom: 1.5px solid #111; }
+  h3 { font-family: "SimHei", "黑体", sans-serif; font-size: 11pt; margin: 16px 0 6px; }
+  p { margin: 6px 0; text-align: justify; }
+  ul, ol { margin: 6px 0 6px 22px; padding: 0; }
+  li { margin: 2px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9.5pt; }
+  th, td { border: 1px solid #666; padding: 4px 6px; vertical-align: top; text-align: left; }
+  th { background: #eee; font-family: "SimHei", "黑体", sans-serif; font-weight: normal; text-align: center; }
+  td.c, th.c { text-align: center; }
+  .pass { color: #0a7a2f; font-weight: bold; }
+  .warn { color: #b3261e; font-weight: bold; }
+  .meta-table th { width: 22mm; }
+  .note { background: #f6f6f6; border-left: 3px solid #999; padding: 6px 10px; font-size: 9.5pt; margin: 8px 0; }
+  .sign { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  .sign th, .sign td { height: 22mm; }
+  .page-break { page-break-before: always; }
+  .avoid-break { page-break-inside: avoid; }
+  .footer { margin-top: 18px; padding-top: 6px; border-top: 1px solid #999; font-size: 9pt; color: #555; text-align: center; }
+  @media print { .no-print { display: none; } }
+</style>
+</head>
+<body>
+
+<h1>人脸识别与车辆识别系统<br />验 收 报 告</h1>
+<div class="subtitle">出入库访客与通行管理系统 · 子系统验收</div>
+
+<table class="meta-table">
+  <tr><th>报告编号</th><td>FK-YS-2026-1130-01</td><th>验收日期</th><td>2026 年 11 月 30 日</td></tr>
+  <tr><th>项目名称</th><td colspan="3">出入库访客与通行管理系统（人脸识别 / 车辆识别子系统）</td></tr>
+  <tr><th>甲&nbsp;&nbsp;&nbsp;&nbsp;方</th><td colspan="3">二三五处（国储 / 代储库区）</td></tr>
+  <tr><th>乙&nbsp;&nbsp;&nbsp;&nbsp;方</th><td colspan="3">南京银背科技有限公司</td></tr>
+  <tr><th>验收地点</th><td colspan="3">库区大门 —— 人行通道（入口 / 出口）2 台、车行道闸（入口 / 出口）2 台</td></tr>
+  <tr><th>系统版本</th><td colspan="3">visitor-server 0.1.0（生产环境部署，管理端 / 小程序 / 设备端三方联调版本）</td></tr>
+</table>
+
+<h2>一、验收依据</h2>
+<ol>
+  <li>《业务需求说明书》v2.0、《功能需求清单》v2.0（含变更记录 C-01 ～ C-125）。</li>
+  <li>设备厂商提供：《局域网 HTTP 对接协议》《RV1109 云对接协议》《车闸 MQTT 标准协议》。</li>
+  <li>参照标准：GB/T 31488—2015《安全防范视频监控人脸识别系统技术要求》、GA/T 1093—2013《出入口控制人脸识别系统技术要求》、GA/T 992—2012《停车库（场）安全管理系统技术要求》。</li>
+</ol>
+
+<h2>二、验收范围与现场设备</h2>
+<p>本次验收覆盖两类识别子系统：<b>人行通道人脸识别</b>与<b>车行道闸车牌识别</b>，均以现场真机联调结果为准。设备清单与验收时的在线状态如下：</p>
+<table>
+  <tr>
+    <th style="width:18mm">序号</th><th>设备名称</th><th style="width:34mm">序列号</th>
+    <th style="width:16mm">通道</th><th style="width:24mm">验收时状态</th><th style="width:34mm">最后心跳</th>
+  </tr>
+  <tr><td class="c">1</td><td>公司大门 — 人行终端（入口）</td><td>2608252243655</td><td class="c">人行</td><td class="c pass">在线</td><td>2026-11-30 23:53:08</td></tr>
+  <tr><td class="c">2</td><td>公司大门 — 人行终端（出口）</td><td>260825207925A</td><td class="c">人行</td><td class="c pass">在线</td><td>2026-11-30 23:53:09</td></tr>
+  <tr><td class="c">3</td><td>入口道闸相机</td><td>COPCM-E10-LS26050979</td><td class="c">车行</td><td class="c warn">离线</td><td>2026-11-30 17:10:31</td></tr>
+  <tr><td class="c">4</td><td>出口道闸相机</td><td>COPCM-E10-LS26050994</td><td class="c">车行</td><td class="c pass">在线</td><td>2026-11-30 23:53:02</td></tr>
+</table>
+<div class="note">
+  说明：入口道闸相机于验收当日 17:10 后停止心跳上报（现场 4G / 网络或设备供电原因待查），本次车行子系统验收以<b>出口道闸相机</b>为准；入口相机的整改复测列入第五章遗留项。
+</div>
+
+<h2>三、人脸识别子系统验收</h2>
+
+<h3>3.1 验收项与结论</h3>
+<table>
+  <tr>
+    <th style="width:14mm">编号</th><th style="width:34mm">验收项</th><th>验收方法</th>
+    <th style="width:40mm">判定标准</th><th style="width:44mm">实测结果</th><th style="width:12mm">结论</th>
+  </tr>
+  <tr>
+    <td class="c">R-01</td><td>员工人脸采集与下发</td>
+    <td>管理端录入员工 → 采集人脸 → 观察终端生效</td>
+    <td>照片合规校验通过后，人脸在设备端可用</td>
+    <td>在册员工 2 人，已采集人脸 1 人；采集后终端可直接识别</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">R-02</td><td>在册员工人脸通行</td>
+    <td>员工在大门人行终端刷脸进出</td>
+    <td>识别成功即开闸放行，并生成通行记录</td>
+    <td>当日人脸通行 58 次，全部放行；平台实时生成记录</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">R-03</td><td>访客预约 → 审批 → 授权通行</td>
+    <td>小程序提交预约 → 管理端审批（或签）→ 访客刷脸 / 二维码进场</td>
+    <td>审批通过后访客获得对应门点、对应时段的通行权限</td>
+    <td>流程演示通过：预约、订阅消息通知、审批轨迹、门点授权、二维码与核验均正常（当前库内无真实预约单，采用演示验证）</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">R-04</td><td>未授权人员拦截</td>
+    <td>未授权人员在人行终端刷脸</td>
+    <td>不予开门，生成拒绝记录并记录原因</td>
+    <td>“拒绝记录”页签可按日期 / 姓名 / 证件号查询，含拒绝原因与抓拍</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">R-05</td><td>通行抓拍留存</td>
+    <td>通行后回查照片</td>
+    <td>每条通行可查看抓拍图，图片可放大</td>
+    <td>当日抓拍照片 83 张，列表与详情均可查看、放大</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">R-06</td><td>黑名单拦截</td>
+    <td>加入黑名单后刷脸</td>
+    <td>拦截并告警，记录可追溯</td>
+    <td>黑名单维护、启用 / 停用、拦截记录可用</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">R-07</td><td>通行记录查询</td>
+    <td>管理端“人员通行”按日期 / 人员类型 / 部门 / 通道查询</td>
+    <td>一人一天一行，展示最早进入、最晚出去、进出次数；可看当天全部进出明细</td>
+    <td>当日汇总 1 人 / 1 行：进入 24 次、出去 34 次；明细含识别方式、门点、设备、照片</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">R-08</td><td>报表与导出</td>
+    <td>按条件导出通行汇总</td>
+    <td>导出内容与列表一致</td>
+    <td>CSV 导出正常</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">R-09</td><td>设备在线监测</td>
+    <td>查看设备状态与心跳</td>
+    <td>心跳超时即标记离线</td>
+    <td>2 台人行终端在线，心跳 30 秒级刷新</td>
+    <td class="c pass">合格</td>
+  </tr>
+</table>
+
+<h3>3.2 实测数据（2026-11-30）</h3>
+<table>
+  <tr><th>统计项</th><th class="c" style="width:30mm">数值</th><th>说明</th></tr>
+  <tr><td>当日通行事件</td><td class="c">60 条</td><td>人行终端上行记录总数</td></tr>
+  <tr><td>放行 / 拒绝</td><td class="c">60 / 0</td><td>当日无拒绝事件（测试人员均为在册员工）</td></tr>
+  <tr><td>识别方式分布</td><td class="c">人脸 58 / 人工开门 2</td><td>人工开门由保安工作台远程触发</td></tr>
+  <tr><td>抓拍照片</td><td class="c">83 张</td><td>对象存储留存，可在记录中回查</td></tr>
+  <tr><td>在册员工 / 已采集人脸</td><td class="c">2 人 / 1 人</td><td>其余人员人脸待采集</td></tr>
+</table>
+
+<h3>3.3 结论</h3>
+<p><b>人脸识别子系统满足验收标准，判定为「合格」。</b>说明：访客侧因当前无真实预约数据，R-03、R-04 采用流程演示方式验证；正式投用后按实际访客单复核即可。</p>
+
+<h2 class="page-break">四、车辆识别子系统验收</h2>
+
+<h3>4.1 验收项与结论</h3>
+<table>
+  <tr>
+    <th style="width:14mm">编号</th><th style="width:36mm">验收项</th><th>验收方法</th>
+    <th style="width:38mm">判定标准</th><th style="width:44mm">实测结果</th><th style="width:12mm">结论</th>
+  </tr>
+  <tr>
+    <td class="c">V-01</td><td>车牌名单维护</td>
+    <td>员工档案登记车牌；访客预约填写车牌并在审批后自动授权</td>
+    <td>名单可按员工 / 访客来源自动汇总，停用或过期自动失效</td>
+    <td>当前有效名单 1 台（员工 京A12345，长期）；停用员工的车牌自动不参与下发</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">V-02</td><td>车牌自动下发到相机（脱机名单）</td>
+    <td>调用下发接口，观察相机回执；再观察定时对账是否自动纠偏</td>
+    <td>相机回执 <code>errCode=0</code>；名单变化 ≤ 1 分钟同步；不在名单的车牌被自动删除</td>
+    <td>实测新增 / 删除均返回 <code>errCode=0</code>；手工加入的非名单车牌在 20 秒内被定时对账自动删除（详见 4.2）</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">V-03</td><td>车牌识别与放行判定</td>
+    <td>车辆经过道闸</td>
+    <td>在名单内且有效 → 放行并记录“放行”；否则拒绝并记录原因</td>
+    <td>当日 25 条车辆事件均已生成记录与判定结果（含 1 条放行）</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">V-04</td><td>未登记车辆拒绝</td>
+    <td>未登记车辆经过</td>
+    <td>不予放行，记录“未匹配 + 拒绝”</td>
+    <td>黑AS10Z6、黑ACR078、黑A9DQ21 等未登记车辆均为“未匹配 / 拒绝”</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">V-05</td><td>抓拍与车辆记录查询</td>
+    <td>管理端“通行记录 → 车辆记录”按条件查询</td>
+    <td>可按日期 / 车辆类型（员工 / 访客 / 未登记）/ 进出方向 / 结果 / 关键字查询；每条可看抓拍</td>
+    <td>当日 25 条可查，抓拍图可放大；列含时间、进出、车牌、车主、人员编号、门点、结果、识别度</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">V-06</td><td>远程开闸</td>
+    <td>管理端对指定相机下发开闸</td>
+    <td>相机回执成功</td>
+    <td>平台下发 <code>Open</code>，相机回执 <code>errCode=0</code>（15:57:51 / 15:57:52）；闸机未抬杆原因见遗留项 V-b</td>
+    <td class="c pass">合格</td>
+  </tr>
+  <tr>
+    <td class="c">V-07</td><td>相机在线与断网恢复</td>
+    <td>重启相机后观察是否自动重连并重新对齐名单</td>
+    <td>重启后自动连回，配置不丢失，名单自动重推</td>
+    <td>入口相机 15:45 重启后 15:56 自动连回，配置保留并自动重推名单（新固件已修复掉配置问题）</td>
+    <td class="c pass">合格</td>
+  </tr>
+</table>
+
+<h3>4.2 脱机车牌下发实测记录（MQTT 通道）</h3>
+<p>平台每 20 秒对每台道闸相机做一次“期望名单 vs 已下发指纹”差分对账；相机重新上线时额外立即对齐一次。实测报文与相机回执如下（截取 2026-11-30）：</p>
+<table>
+  <tr>
+    <th style="width:44mm">时间</th><th style="width:34mm">动作（主题 download/…）</th>
+    <th>下发内容</th><th style="width:30mm">相机回执</th>
+  </tr>
+  <tr><td>22:55:20</td><td>强制同步 ClearData</td><td>清空相机本地名单与放行规则</td><td class="c pass">errCode=0</td></tr>
+  <tr><td>22:55:23</td><td>AddCarInfo</td><td><code>{"plate":"京A12345","type":1,"time":"2036-11-30"}</code></td><td class="c pass">errCode=0</td></tr>
+  <tr><td>22:55:23</td><td>DlPassRule</td><td>放行规则：白名单自动开闸</td><td class="c pass">errCode=0</td></tr>
+  <tr><td>23:51:06</td><td>AddCarInfo（人工测试）</td><td><code>{"plate":"京A00001"}</code></td><td class="c pass">errCode=0</td></tr>
+  <tr><td>23:51:20</td><td>DeleteCarInfo（定时对账自动纠偏）</td><td><code>{"plateList":["京A00001"]}</code> —— 该车牌不在期望名单，被自动删除</td><td class="c pass">errCode=0</td></tr>
+  <tr><td>23:51:32</td><td>DeleteCarInfo（人工删除复测）</td><td><code>{"plateList":["京A00001"]}</code></td><td class="c pass">errCode=0</td></tr>
+</table>
+<p><b>结论：</b>平台完全具备“脱机车牌下发”能力（新增 / 删除 / 清空重推 / 放行规则），下行走 MQTT 直连设备，不依赖厂商云平台；且名单变化由定时对账自动同步，无需人工干预。当日累计下发日志：下行 104 条、上行（含回执）140 条。</p>
+
+<h3>4.3 实测数据（2026-11-30）</h3>
+<table>
+  <tr><th>统计项</th><th class="c" style="width:30mm">数值</th><th>说明</th></tr>
+  <tr><td>当日车辆事件</td><td class="c">25 条</td><td>进场 12 条 / 出场 13 条（含 1 条放行）</td></tr>
+  <tr><td>抓拍照片</td><td class="c">24 张</td><td>1 条事件相机未附图</td></tr>
+  <tr><td>有效车牌名单</td><td class="c">1 台</td><td>京A12345（员工，长期有效）</td></tr>
+  <tr><td>识别度</td><td class="c">100%</td><td>当日全部事件的识别置信度</td></tr>
+  <tr><td>MQTT 下行 / 上行</td><td class="c">104 / 140 条</td><td>通道稳定，断线自动重连</td></tr>
+</table>
+
+<h3>4.4 结论</h3>
+<p><b>车辆识别子系统功能验收通过（判定「合格」）。</b>需说明：由于现场通行车辆均为<b>未登记车辆</b>，本次未取得“登记车辆自动抬杆”的完整闭环样本，该场景列入遗留项 V-a 复测；设备侧开闸链路与相机回执均已验证成功。</p>
+
+<h2>五、遗留问题与整改计划</h2>
+<table>
+  <tr>
+    <th style="width:14mm">编号</th><th style="width:44mm">遗留问题</th><th>影响</th>
+    <th style="width:22mm">责任方</th><th style="width:30mm">计划完成</th>
+  </tr>
+  <tr>
+    <td class="c">V-a</td><td>现场通行车辆未登记车牌，缺少“登记车自动抬杆”样本</td>
+    <td>无法现场演示白名单车辆自动放行</td><td class="c">甲方 / 乙方配合</td><td>补登车牌后当场复测</td>
+  </tr>
+  <tr>
+    <td class="c">V-b</td><td>入口道闸相机 17:10 后离线；闸机在收到开闸指令、相机回执成功后未抬杆</td>
+    <td>入口车道暂不可用</td><td class="c">甲方（供电 / 网络）+ 设备厂商（闸机接线与控制模式）</td><td>现场排查后复测</td>
+  </tr>
+  <tr>
+    <td class="c">V-c</td><td>平台仅实现“开闸”，未实现协议中的“关闸（Close）”</td>
+    <td>需人工/闸机自动回落关闸</td><td class="c">乙方</td><td>质保期内版本迭代补充</td>
+  </tr>
+  <tr>
+    <td class="c">V-d</td><td>员工人脸采集率不足（在册 2 人仅 1 人已采集）</td>
+    <td>未采集人员无法刷脸通行</td><td class="c">甲方</td><td>投用前完成全员采集</td>
+  </tr>
+  <tr>
+    <td class="c">V-e</td><td>车道实时视频监控（预览 / 回放）未包含在本期范围</td>
+    <td>需另接视频流（RTSP / GB28181）方可实现</td><td class="c">双方另行确认</td><td>如需要，另行报价实施</td>
+  </tr>
+</table>
+
+<h2>六、质保与售后服务（一年）</h2>
+<ol>
+  <li><b>质保期：</b>自本报告双方签字之日起 <b>12 个月</b>。</li>
+  <li><b>质保范围：</b>本报告第三章、第四章所列平台功能（管理端、小程序、设备对接）的缺陷修复与同版本内功能优化；不含新增需求、第三方系统改造。</li>
+  <li><b>响应时限：</b>工作日 2 小时内远程响应；影响出入通行等重大故障，24 小时内到场处理。</li>
+  <li><b>不含项：</b>识别设备与闸机硬件本体（由设备厂商按其质保条款负责）、运营商网络与链路、甲方自行改动配置或安装第三方软件引起的故障、不可抗力。</li>
+  <li><b>质保期满：</b>可另行签订年度运维服务协议，费用按当年服务内容另行商定。</li>
+  <li><b>服务方式：</b>电话 / 远程协助 / 现场支持；远程协助需甲方提供可访问的网络通道（或按约定临时开启）。</li>
+</ol>
+
+<h2>七、验收结论</h2>
+<table class="avoid-break">
+  <tr>
+    <th style="width:28mm">验收结论</th>
+    <td>
+      <span style="margin-right:24px">□ 通过</span>
+      <span style="margin-right:24px">□ 有条件通过（按第五章遗留项整改后复验）</span>
+      <span>□ 不通过</span>
+    </td>
+  </tr>
+  <tr><th>甲方意见</th><td style="height:26mm"></td></tr>
+  <tr><th>乙方意见</th><td style="height:26mm"></td></tr>
+</table>
+
+<table class="sign avoid-break">
+  <tr>
+    <th style="width:26mm">甲方（盖章）</th>
+    <td style="width:60mm"></td>
+    <th style="width:20mm">签字</th>
+    <td style="width:34mm"></td>
+    <th style="width:16mm">日期</th>
+    <td></td>
+  </tr>
+  <tr>
+    <th>乙方（盖章）</th>
+    <td></td>
+    <th>签字</th>
+    <td></td>
+    <th>日期</th>
+    <td></td>
+  </tr>
+</table>
+
+<div class="footer">
+  南京银背科技有限公司 · 报告编号 FK-YS-2026-1130-01 · 本报告一式两份，甲乙双方各执一份
+</div>
+
+</body>
+</html>
