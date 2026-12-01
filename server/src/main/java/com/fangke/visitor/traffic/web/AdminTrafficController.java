@@ -131,6 +131,7 @@ public class AdminTrafficController {
             @RequestParam(required = false) String channel,
             @RequestParam(required = false) Long deptId,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String cols,
             HttpServletResponse response) throws IOException {
         LocalDate end = to == null ? LocalDate.now() : to;
         LocalDate start = from == null ? end.minusDays(6) : from;
@@ -162,7 +163,7 @@ public class AdminTrafficController {
                     .append(csv(String.valueOf(row.get("outCount")))).append(',')
                     .append(csv(String.valueOf(row.get("totalCount")))).append("\r\n");
         }
-        com.fangke.visitor.common.ExcelExport.write(response, "traffic-summary", sb.toString());
+        com.fangke.visitor.common.ExcelExport.write(response, "traffic-summary", sb.toString(), cols);
     }
 
     /** 汇总查询（列表与导出共用），limit 由调用方决定。 */

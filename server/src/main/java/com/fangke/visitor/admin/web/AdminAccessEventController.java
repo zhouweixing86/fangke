@@ -38,6 +38,7 @@ public class AdminAccessEventController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(required = false) Integer result,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String cols,
             jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
         java.util.List<AdminQueryRepository.EventRow> rows =
                 queryRepository.searchEvents(from, to, result, keyword, 0, 10000);
@@ -61,7 +62,7 @@ public class AdminAccessEventController {
                     .append(csv(row.failReason())).append(',')
                     .append(csv(row.source() == 3 ? "人工开门" : "设备回调")).append("\r\n");
         }
-        com.fangke.visitor.common.ExcelExport.write(response, "access-events", sb.toString());
+        com.fangke.visitor.common.ExcelExport.write(response, "access-events", sb.toString(), cols);
     }
 
     /** CSV 转义：含逗号/引号/换行时用双引号包裹并把内部引号翻倍。 */

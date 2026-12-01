@@ -63,6 +63,7 @@ public class ApprovalLedgerController {
             @RequestParam(required = false) Integer action,
             @RequestParam(required = false) String operator,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String cols,
             HttpServletResponse response) throws IOException {
         List<AdminQueryRepository.ApprovalRecordRow> rows = queryRepository
                 .searchApprovalRecords(from, to, action, operator, keyword, 0, 5000);
@@ -83,7 +84,7 @@ public class ApprovalLedgerController {
                     .append(csv(row.comment())).append(',')
                     .append(csv(gateNames(row.gateSnapshot()))).append("\r\n");
         }
-        com.fangke.visitor.common.ExcelExport.write(response, "approval-ledger", sb.toString());
+        com.fangke.visitor.common.ExcelExport.write(response, "approval-ledger", sb.toString(), cols);
     }
 
     private Map<String, Object> toView(AdminQueryRepository.ApprovalRecordRow row) {

@@ -115,6 +115,7 @@ public class VisitController {
             @RequestParam(required = false) Integer status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String cols,
             HttpServletResponse response) throws IOException {
         List<VisitRegister> rows = service.search(keyword, areaId, causeId, status, from, to, 1, 5000).getList();
         response.setContentType("text/csv;charset=UTF-8");
@@ -136,7 +137,7 @@ public class VisitController {
                     .append(csv(r.leaveTime() == null ? "" : DATETIME.format(r.leaveTime()))).append(',')
                     .append(csv(r.remark())).append("\r\n");
         }
-        com.fangke.visitor.common.ExcelExport.write(response, "visit-register", sb.toString());
+        com.fangke.visitor.common.ExcelExport.write(response, "visit-register", sb.toString(), cols);
     }
 
     private String csv(String value) {

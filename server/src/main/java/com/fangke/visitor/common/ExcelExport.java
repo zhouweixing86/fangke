@@ -38,7 +38,18 @@ public final class ExcelExport {
      */
     public static void write(HttpServletResponse response, String fileNameBase, String csv)
             throws IOException {
-        List<List<String>> rows = parse(csv);
+        write(response, fileNameBase, csv, null);
+    }
+
+    /**
+     * 动态导出（整改第 21 项）：按前端勾选的列名裁剪后再输出。
+     *
+     * @param cols 逗号分隔的列名（与表头一致）；为空表示导出全部列。
+     *             <p>只有表头里真实存在的列才生效，避免前端传了不存在的列导致整表空掉。
+     */
+    public static void write(HttpServletResponse response, String fileNameBase, String csv, String cols)
+            throws IOException {
+        List<List<String>> rows = filterColumns(parse(csv), cols);
         String fileName = fileNameBase + "-" + LocalDate.now() + ".xlsx";
 
         try (XSSFWorkbook workbook = new XSSFWorkbook()) {
@@ -72,6 +83,39 @@ public final class ExcelExport {
             workbook.write(response.getOutputStream());
             response.flushBuffer();
         }
+    }
+
+    /** 按列名裁剪：列序沿用原表头顺序，未命中任何列时退回全列（避免导出空表）。 */
+    private static List<List<String>> filterColumns(List<List<String>> rows, String cols) {
+        if (cols == null || cols.isBlank() || rows.isEmpty()) {
+            return rows;
+        }
+        List<String> header = rows.get(0);
+        List<String> wanted = new ArrayList<>();
+        for (String item : cols.split(",")) {
+            String name = item.trim();
+            if (!name.isEmpty()) {
+                wanted.add(name);
+            }
+        }
+        List<Integer> keep = new ArrayList<>();
+        for (int i = 0; i < header.size(); i++) {
+            if (wanted.contains(header.get(i))) {
+                keep.add(i);
+            }
+        }
+        if (keep.isEmpty()) {
+            return rows;
+        }
+        List<List<String>> filtered = new ArrayList<>(rows.size());
+        for (List<String> row : rows) {
+            List<String> projected = new ArrayList<>(keep.size());
+            for (int index : keep) {
+                projected.add(index < row.size() ? row.get(index) : "");
+            }
+            filtered.add(projected);
+        }
+        return filtered;
     }
 
     /** 最小 CSV 解析：支持双引号包裹、引号内逗号与换行、"" 转义；忽略 BOM。 */
