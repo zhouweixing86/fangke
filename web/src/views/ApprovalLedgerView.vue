@@ -19,7 +19,7 @@
         @keyup.enter="search" />
       <el-button type="primary" @click="search">查询</el-button>
       <el-button :icon="Refresh" @click="load">刷新</el-button>
-      <el-button :icon="Download" @click="doExport">导出</el-button>
+      <el-button :icon="Download" @click="exportVisible = true">导出</el-button>
     </div>
 
     <div class="summary">
@@ -57,6 +57,9 @@
       <el-pagination v-model:current-page="page" v-model:page-size="size" :total="total"
         layout="total, prev, pager, next" @current-change="load" />
     </div>
+
+    <ExportColumnsDialog v-model="exportVisible" title="导出审批台账" :columns="exportColumns"
+      storage-key="export-cols-approval-ledger" @confirm="doExport" />
   </div>
 </template>
 
@@ -66,6 +69,12 @@ import { ElMessage } from 'element-plus'
 import { Download, Refresh } from '@element-plus/icons-vue'
 import { exportApprovalRecords, listApprovalRecords } from '@/api'
 import type { ApprovalRecordRow } from '@/api/types'
+import ExportColumnsDialog from '@/components/ExportColumnsDialog.vue'
+
+const exportVisible = ref(false)
+/** 与后端导出表头一致（不含工号/编码这类已隐藏字段） */
+const exportColumns = ['审批时间', '预约单号', '访客', '审批科室', '分管处领导', '审批来源', '审批结果',
+  '意见', '批准门点']
 
 const rows = ref<ApprovalRecordRow[]>([])
 const total = ref(0)
@@ -108,8 +117,8 @@ function search() {
   load()
 }
 
-async function doExport() {
-  const blob = await exportApprovalRecords(params())
+async function doExport(cols?: string[]) {
+  const blob = await exportApprovalRecords({ ...params(), cols: cols?.join(',') })
   const url = URL.createObjectURL(blob as Blob)
   const link = document.createElement('a')
   link.href = url
