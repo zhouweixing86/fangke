@@ -435,7 +435,7 @@ onShow(async () => {
 <style scoped>
 .page {
   min-height: 100vh;
-  background: #eef4fb;
+  background: #fdf3f2;
   padding-bottom: 60rpx;
 }
 
@@ -460,7 +460,7 @@ onShow(async () => {
   width: 20rpx;
   height: 20rpx;
   border-radius: 50%;
-  border: 4rpx solid #1565e8;
+  border: 4rpx solid #b3261e;
 }
 
 .row {
@@ -501,7 +501,7 @@ onShow(async () => {
 }
 
 .host {
-  color: #1565e8;
+  color: #b3261e;
 }
 
 .input {
@@ -560,7 +560,7 @@ onShow(async () => {
 .mate-index {
   display: block;
   font-size: 30rpx;
-  color: #1565e8;
+  color: #b3261e;
   margin-bottom: 6rpx;
 }
 
@@ -614,8 +614,8 @@ onShow(async () => {
   justify-content: center;
 }
 .checkbox.checked {
-  background: #1565e8;
-  border-color: #1565e8;
+  background: #b3261e;
+  border-color: #b3261e;
 }
 .tick {
   color: #ffffff;
@@ -623,7 +623,7 @@ onShow(async () => {
   line-height: 1;
 }
 .consent-link {
-  color: #1565e8;
+  color: #b3261e;
 }
 
 /* 提交不做通栏 bar：圆角按钮居中，视觉更干净 */
@@ -633,7 +633,7 @@ onShow(async () => {
   line-height: 88rpx;
   margin: 40rpx auto 0;
   border-radius: 44rpx;
-  background: #1565e8;
+  background: #b3261e;
   color: #ffffff;
   font-size: 34rpx;
 }

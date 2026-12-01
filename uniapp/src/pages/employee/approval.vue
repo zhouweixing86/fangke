@@ -207,7 +207,7 @@ onLoad(async (options: Record<string, string>) => {
 }
 
 .foot-btn.primary {
-  background: #1989fa;
+  background: #b3261e;
   color: #ffffff;
 }
 

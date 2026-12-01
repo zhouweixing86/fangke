@@ -168,7 +168,7 @@ onShareAppMessage(() => ({
 <style scoped>
 .page {
   min-height: 100vh;
-  background: #eef4fb;
+  background: #fdf3f2;
   padding: 20rpx 24rpx 40rpx;
   box-sizing: border-box;
 }
@@ -233,7 +233,7 @@ onShareAppMessage(() => ({
   height: 88rpx;
   line-height: 88rpx;
   border-radius: 44rpx;
-  background: #1565e8;
+  background: #b3261e;
   color: #ffffff;
   font-size: 34rpx;
 }
@@ -259,7 +259,7 @@ onShareAppMessage(() => ({
 }
 
 .chip.active {
-  background: #1565e8;
+  background: #b3261e;
   color: #ffffff;
 }
 
@@ -331,7 +331,7 @@ onShareAppMessage(() => ({
   padding: 0 28rpx;
   margin: 0;
   border-radius: 32rpx;
-  background: #1565e8;
+  background: #b3261e;
   color: #ffffff;
   font-size: 28rpx;
 }

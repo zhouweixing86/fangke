@@ -165,7 +165,7 @@ onLoad(async (options: Record<string, string>) => {
 }
 
 .role-name {
-  color: #1989fa;
+  color: #b3261e;
   font-weight: 600;
 }
 
@@ -202,7 +202,7 @@ onLoad(async (options: Record<string, string>) => {
   height: 92rpx;
   line-height: 92rpx;
   border-radius: 46rpx;
-  background: #1989fa;
+  background: #b3261e;
   color: #ffffff;
   font-size: 32rpx;
 }

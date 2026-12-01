@@ -52,7 +52,7 @@ function go(path: string) {
 }
 
 .tab-item.active {
-  color: #1989fa;
+  color: #b3261e;
   font-weight: 600;
 }
 

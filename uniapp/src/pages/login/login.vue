@@ -55,7 +55,7 @@ async function submit() {
 }
 
 .hero {
-  background: linear-gradient(135deg, #1989fa, #0a6ed1);
+  background: linear-gradient(135deg, #b3261e, #0a6ed1);
   color: #fff;
   padding: 56px 24px 40px;
   display: flex;
@@ -97,12 +97,12 @@ async function submit() {
 
 .seg-item.active {
   background: #fff;
-  color: #1989fa;
+  color: #b3261e;
   font-weight: 600;
 }
 
 .code-btn {
-  color: #1989fa;
+  color: #b3261e;
   font-size: 13px;
   padding-left: 10px;
   white-space: nowrap;

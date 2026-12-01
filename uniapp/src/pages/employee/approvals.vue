@@ -316,7 +316,7 @@ onPullDownRefresh(async () => {
 }
 
 .chip.active {
-  background: #1989fa;
+  background: #b3261e;
   color: #ffffff;
 }
 
@@ -329,9 +329,9 @@ onPullDownRefresh(async () => {
 }
 
 .tab.active {
-  color: #1989fa;
+  color: #b3261e;
   font-weight: 600;
-  border-bottom: 4rpx solid #1989fa;
+  border-bottom: 4rpx solid #b3261e;
 }
 
 .badge {
@@ -352,7 +352,7 @@ onPullDownRefresh(async () => {
 
 /* 未读消息左侧高亮条 */
 .item.unread {
-  border-left: 6rpx solid #1989fa;
+  border-left: 6rpx solid #b3261e;
 }
 
 .cc-bar {
@@ -379,7 +379,7 @@ onPullDownRefresh(async () => {
 
 .node {
   font-size: 24rpx;
-  color: #1989fa;
+  color: #b3261e;
   background: #eaf3fe;
   padding: 4rpx 14rpx;
   border-radius: 8rpx;

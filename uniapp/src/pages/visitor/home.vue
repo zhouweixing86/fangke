@@ -156,7 +156,7 @@ onShareTimeline(() => ({
   line-height: 100rpx;
   border-radius: 50rpx;
   background: #ffffff;
-  border: 2rpx solid #1989fa;
+  border: 2rpx solid #b3261e;
   color: #1f2329;
   font-size: 36rpx;
   font-weight: 500;
@@ -171,9 +171,9 @@ onShareTimeline(() => ({
 }
 
 .pill--approval {
-  background: #1989fa;
+  background: #b3261e;
   color: #ffffff;
-  border-color: #1989fa;
+  border-color: #b3261e;
 }
 
 /* 安全须知入口：次要链接，不抢主按钮 */

@@ -120,7 +120,7 @@ page {
 }
 
 .btn--primary {
-  background: #1989fa;
+  background: #b3261e;
   color: #fff;
   border-radius: 8px;
   height: 44px;
@@ -130,8 +130,8 @@ page {
 }
 
 .btn--ghost {
-  border: 1px solid #1989fa;
-  color: #1989fa;
+  border: 1px solid #b3261e;
+  color: #b3261e;
   border-radius: 8px;
   height: 38px;
   line-height: 36px;

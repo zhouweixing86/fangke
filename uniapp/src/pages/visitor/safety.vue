@@ -96,7 +96,7 @@ onPullDownRefresh(async () => {
   margin-right: 16rpx;
   border-radius: 20rpx;
   background: #eaf3fe;
-  color: #1565e8;
+  color: #b3261e;
   font-size: 24rpx;
   line-height: 40rpx;
   text-align: center;

@@ -95,7 +95,7 @@ onPullDownRefresh(async () => {
 }
 
 .chip.active {
-  background: #1989fa;
+  background: #b3261e;
   color: #fff;
 }
 </style>
