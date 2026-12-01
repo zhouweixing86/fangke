@@ -501,6 +501,21 @@ class ApprovalServiceTest {
     }
 
     @Test
+    @DisplayName("停用审批模板：新预约免审批，直接通过并下发授权")
+    void disabledTemplateAutoApproves() {
+        templateRepo.template = new ApprovalTemplate(9L, "默认流程", ApprovalTemplate.SCOPE_GLOBAL,
+                false, null, List.of(), List.of());
+
+        service.start(appointment);
+
+        assertTrue(taskRepo.store.isEmpty(), "免审批不应生成审批任务");
+        assertEquals(Appointment.APPROVED, appointment.getStatus());
+        assertTrue(appointment.getCurrentTaskId() == null);
+        assertEquals(List.of("A2026111600001"), dispatches);
+        assertTrue(notifications.contains("result:true"));
+    }
+
+    @Test
     @DisplayName("即使配了双级，也只生成一级任务（级数固定 1）")
     void alwaysSingleLevel() {
         configRepo.config = new ApprovalConfig(1L, "GLOBAL", 2, null, List.of(), "GUARD", 30, 2);

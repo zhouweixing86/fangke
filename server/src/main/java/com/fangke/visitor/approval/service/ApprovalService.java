@@ -162,6 +162,13 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
     @Transactional
     public void start(Appointment appointment) {
         ApprovalTemplate template = templateRepository.findEnabledGlobal().orElse(null);
+        if (template == null && hasDisabledGlobalTemplate()) {
+            // C-129：审批被停用 = 免审批，提交即通过（并直接下发门点授权、推送审批结果通知）
+            finalizeApprove(appointment, false);
+            log.info("审批已停用，预约免审自动通过 appointment={}，已触发授权下发",
+                    appointment.getAppointmentNo());
+            return;
+        }
         List<FlowNode> chain = buildFlowChain(template);
         flowRepository.saveAll(appointment.getId(), chain);
 
@@ -181,6 +188,17 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
         }
         log.info("创建审批任务 appointment={} 模板={} 节点1={} 已快照{}层",
                 appointment.getAppointmentNo(), templateId, first.nodeName(), chain.size());
+    }
+
+    /**
+     * 是否存在**被停用**的全局审批模板。
+     *
+     * <p>口径（C-129）：管理员把模板从「启用」切到「停用」= 免审批，新预约直接通过；
+     * 而库里根本没有模板（新装、未配置）仍按兜底单级审批走，避免刚上线就无人把关。
+     */
+    private boolean hasDisabledGlobalTemplate() {
+        return templateRepository.list().stream()
+                .anyMatch(t -> ApprovalTemplate.SCOPE_GLOBAL.equalsIgnoreCase(t.scope()) && !t.enabled());
     }
 
     /** 把模板固化成流程链；没有模板时用单级兜底节点。 */
