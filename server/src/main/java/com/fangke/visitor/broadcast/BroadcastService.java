@@ -7,8 +7,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,15 +30,17 @@ import java.util.concurrent.TimeUnit;
 public class BroadcastService {
 
     private static final Logger log = LoggerFactory.getLogger(BroadcastService.class);
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final int MAX_TEXT = 200;
     private static final int DEDUPE_MAX = 500;
+    /** 一条播报里最多念几个名字（本人 + 同行人）。 */
+    private static final int MAX_NAMES = 6;
     /** 播报队列上限：合成慢时不无限堆积。 */
     private static final int MAX_QUEUE = 20;
 
     private final BroadcastClient client;
     private final BroadcastSettings settings;
     private final BroadcastLogRepository repository;
+    private final MateNameProvider mateNameProvider;
     /**
      * 单线程串行播报：音箱只有一个，并发播会互相盖掉；同时不占设备回调线程。
      * 直接用 ThreadPoolExecutor（不用 Executors 包装类），便于读队列积压量。
@@ -52,13 +52,13 @@ public class BroadcastService {
                 return thread;
             });
     private final Map<String, Long> lastAnnounced = new ConcurrentHashMap<>();
-    private final Map<String, CachedTts> ttsCache = new ConcurrentHashMap<>();
 
     public BroadcastService(BroadcastClient client, BroadcastSettings settings,
-                            BroadcastLogRepository repository) {
+                            BroadcastLogRepository repository, MateNameProvider mateNameProvider) {
         this.client = client;
         this.settings = settings;
         this.repository = repository;
+        this.mateNameProvider = mateNameProvider;
     }
 
     /* ---------------- 业务入口 ---------------- */
@@ -80,17 +80,18 @@ public class BroadcastService {
             return;
         }
         boolean enter = event.direction() != 0;
-        String text = settings.render(enter, name);
+        String displayName = composeNames(name, event.personNo());
+        String text = settings.render(enter, displayName);
         if (text.isBlank()) {
             return;
         }
-        String dedupeKey = "P|" + name + "|" + (enter ? "in" : "out");
+        String dedupeKey = "P|" + (event.personNo() == null ? name : event.personNo()) + "|" + (enter ? "in" : "out");
         if (cooling(dedupeKey)) {
             log.debug("人员播报冷却中，跳过 name={} dir={}", name, event.direction());
             return;
         }
         enqueue(new BroadcastLog(null, BroadcastLog.BIZ_PERSON, enter ? BroadcastLog.DIR_IN : BroadcastLog.DIR_OUT,
-                name, event.personNo(), null, text, BroadcastLog.STATUS_PENDING, null,
+                displayName, event.personNo(), null, text, BroadcastLog.STATUS_PENDING, null,
                 client.config().getDeviceIds(), null, null, null, null));
     }
 
@@ -112,7 +113,8 @@ public class BroadcastService {
             return;
         }
         boolean enter = event.direction() != 0;
-        String text = settings.render(enter, name);
+        String displayName = composeNames(name, event.personNo());
+        String text = settings.render(enter, displayName);
         if (text.isBlank()) {
             return;
         }
@@ -122,7 +124,7 @@ public class BroadcastService {
             return;
         }
         enqueue(new BroadcastLog(null, BroadcastLog.BIZ_VEHICLE, enter ? BroadcastLog.DIR_IN : BroadcastLog.DIR_OUT,
-                name, event.personNo(), event.plateNo(), text, BroadcastLog.STATUS_PENDING, null,
+                displayName, event.personNo(), event.plateNo(), text, BroadcastLog.STATUS_PENDING, null,
                 client.config().getDeviceIds(), null, null, null, null));
     }
 
@@ -188,8 +190,8 @@ public class BroadcastService {
         if (!settings.active()) {
             return false;
         }
-        if (client.deviceIds().isEmpty()) {
-            log.debug("广播终端未配置有效 device_id，跳过播报");
+        if (client.deviceCodes().isEmpty()) {
+            log.debug("广播终端未配置有效 device_id/编码，跳过播报");
             return false;
         }
         return true;
@@ -234,109 +236,47 @@ public class BroadcastService {
         }
     }
 
-    /** 真正走一遍：建文本 → 等合成 → 推任务 → 清理。 */
+    /** 真正播一次：直接调 /v1/speech，服务端自己合成并推给终端播一遍（不循环、不留文件）。 */
     private void run(long logId, String text) {
         long started = System.currentTimeMillis();
-        Long ttsId = null;
-        boolean cached = false;
         try {
-            CachedTts hit = cachedTts(text);
-            if (hit != null) {
-                ttsId = hit.ttsId();
-                cached = true;
-            } else {
-                ttsId = synthesize(text);
-                rememberTts(text, ttsId);
-            }
-            client.play(List.of(ttsId));
+            client.speak(text);
             int cost = (int) (System.currentTimeMillis() - started);
-            repository.finish(logId, BroadcastLog.STATUS_OK, ttsId, client.config().getDeviceIds(), null, cost);
-            log.info("语音播报成功 text={} ttsId={} 缓存={} cost={}ms", text, ttsId, cached, cost);
+            repository.finish(logId, BroadcastLog.STATUS_OK, null, client.config().getDeviceIds(), null, cost);
+            log.info("语音播报成功 text={} cost={}ms", text, cost);
         } catch (RuntimeException e) {
-            // 缓存里那条音频可能已被删/被清空，丢掉缓存，下次重新合成
-            if (cached && ttsId != null) {
-                ttsCache.remove(text);
-                if (client.config().isCleanup()) {
-                    client.deleteTts(ttsId);
-                }
-            }
             int cost = (int) (System.currentTimeMillis() - started);
-            repository.finish(logId, BroadcastLog.STATUS_FAIL, ttsId, null, e.getMessage(), cost);
+            repository.finish(logId, BroadcastLog.STATUS_FAIL, null, null, e.getMessage(), cost);
             log.warn("语音播报失败 text={} 原因={}", text, e.getMessage());
-        } finally {
-            // 没开缓存时按老规矩播完就删，避免预设文本越攒越多
-            if (ttsId != null && !cached && ttsCacheTtlMs() <= 0 && client.config().isCleanup()) {
-                client.deleteTts(ttsId);
-            }
         }
     }
 
-    /** 建文本 + 等合成；讯飞侧偶尔排队慢，失败重试一次再判失败。 */
-    private long synthesize(String text) {
-        BroadcastException last = null;
-        for (int attempt = 1; attempt <= 2; attempt++) {
-            String ttsName = "播报 " + LocalDateTime.now().format(TIME) + " " + cut(text, 20);
-            long id = client.createTts(ttsName, text);
-            if (client.waitReady(id, ttsName, client.config().getReadyTimeoutMs())) {
-                return id;
-            }
-            if (client.config().isCleanup()) {
-                client.deleteTts(id);
-            }
-            log.warn("语音合成第 {} 次未完成，重试 text={}", attempt, text);
-            last = new BroadcastException("语音合成超时（讯飞合成未完成）");
-        }
-        throw last == null ? new BroadcastException("语音合成失败") : last;
-    }
-
-    /* ---------------- 音频缓存（同一句话不重复合成） ---------------- */
-
-    private record CachedTts(long ttsId, long createdAt) {
-    }
-
-    private long ttsCacheTtlMs() {
-        return client.config().getCacheTtlSeconds() * 1000L;
-    }
-
-    private CachedTts cachedTts(String text) {
-        long ttl = ttsCacheTtlMs();
-        if (ttl <= 0) {
-            return null;
-        }
-        CachedTts cached = ttsCache.get(text);
-        if (cached == null) {
-            return null;
-        }
-        if (System.currentTimeMillis() - cached.createdAt() > ttl) {
-            ttsCache.remove(text);
-            return null;
-        }
-        return cached;
-    }
-
-    private void rememberTts(String text, long ttsId) {
-        if (ttsCacheTtlMs() <= 0) {
-            return;
-        }
-        ttsCache.put(text, new CachedTts(ttsId, System.currentTimeMillis()));
-        int max = Math.max(10, client.config().getCacheMaxEntries());
-        while (ttsCache.size() > max) {
-            String oldestKey = null;
-            CachedTts oldest = null;
-            for (Map.Entry<String, CachedTts> entry : ttsCache.entrySet()) {
-                if (oldest == null || entry.getValue().createdAt() < oldest.createdAt()) {
-                    oldest = entry.getValue();
-                    oldestKey = entry.getKey();
+    /** 把人名和同行人拼成「张三、李四、王五」；同性去重，最多 6 个（再多人念不完也没意义）。 */
+    private String composeNames(String mainName, String personNo) {
+        List<String> names = new ArrayList<>();
+        names.add(mainName);
+        if (mateNameProvider != null && personNo != null && !personNo.isBlank()) {
+            try {
+                for (String mate : mateNameProvider.namesOf(personNo)) {
+                    String clean = trimToNull(mate);
+                    if (clean != null) {
+                        names.add(clean);
+                    }
                 }
-            }
-            if (oldestKey == null) {
-                break;
-            }
-            ttsCache.remove(oldestKey);
-            if (client.config().isCleanup()) {
-                client.deleteTts(oldest.ttsId());
+            } catch (RuntimeException e) {
+                log.debug("查同行人姓名失败 personNo={} {}", personNo, e.getMessage());
             }
         }
+        List<String> distinct = new ArrayList<>();
+        for (String name : names) {
+            if (!distinct.contains(name)) {
+                distinct.add(name);
+            }
+        }
+        if (distinct.size() > MAX_NAMES) {
+            distinct = new ArrayList<>(distinct.subList(0, MAX_NAMES));
+        }
+        return String.join("、", distinct);
     }
 
     private static String trimToNull(String value) {

@@ -14,9 +14,9 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -31,6 +31,7 @@ class BroadcastServiceTest {
     private AdminConfigRepository configRepository;
     private BroadcastClient client;
     private BroadcastLogRepository repository;
+    private MateNameProvider mateNameProvider;
     private BroadcastService service;
 
     @BeforeEach
@@ -47,14 +48,16 @@ class BroadcastServiceTest {
 
         client = mock(BroadcastClient.class);
         when(client.config()).thenReturn(props.getBroadcast());
-        when(client.deviceIds()).thenReturn(List.of(1861L));
-        when(client.createTts(anyString(), anyString())).thenReturn(77L);
-        when(client.waitReady(anyLong(), anyString(), anyLong())).thenReturn(true);
+        when(client.deviceCodes()).thenReturn(List.of("6D8A4F1B"));
 
         repository = mock(BroadcastLogRepository.class);
         when(repository.insertPending(any(BroadcastLog.class))).thenReturn(1L);
 
-        service = new BroadcastService(client, new BroadcastSettings(props, configRepository), repository);
+        mateNameProvider = mock(MateNameProvider.class);
+        when(mateNameProvider.namesOf(anyString())).thenReturn(List.of());
+
+        service = new BroadcastService(client, new BroadcastSettings(props, configRepository), repository,
+                mateNameProvider);
     }
 
     @Test
@@ -62,9 +65,28 @@ class BroadcastServiceTest {
     void announcesPersonEntry() {
         service.announcePerson(event("张三", 1, 1));
 
-        verify(client, timeout(3000)).createTts(anyString(), eq("张三 进入厂区"));
-        verify(client, timeout(3000)).play(List.of(77L));
-        verify(repository, timeout(3000)).finish(eq(1L), eq(BroadcastLog.STATUS_OK), eq(77L), any(), any(), any());
+        verify(client, timeout(3000)).speak("张三 进入厂区");
+        verify(repository, timeout(3000)).finish(eq(1L), eq(BroadcastLog.STATUS_OK), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("访客带同行人：一次把所有人念出来「张三、李四、王五 进入厂区」")
+    void announcesVisitorWithMates() {
+        when(mateNameProvider.namesOf("V900001")).thenReturn(List.of("李四", "王五"));
+
+        service.announcePerson(event("张三", "V900001", 1, 1));
+
+        verify(client, timeout(3000)).speak("张三、李四、王五 进入厂区");
+    }
+
+    @Test
+    @DisplayName("同行人重复 / 本人重复不重复念")
+    void dedupesNames() {
+        when(mateNameProvider.namesOf("V900002")).thenReturn(List.of("张三", "李四"));
+
+        service.announcePerson(event("张三", "V900002", 1, 1));
+
+        verify(client, timeout(3000)).speak("张三、李四 进入厂区");
     }
 
     @Test
@@ -74,7 +96,7 @@ class BroadcastServiceTest {
 
         service.announcePerson(event("张三", 1, 1));
 
-        verify(client, never()).createTts(anyString(), anyString());
+        verify(client, never()).speak(anyString());
         verify(repository, never()).insertPending(any());
     }
 
@@ -84,7 +106,7 @@ class BroadcastServiceTest {
         service.announcePerson(event("张三", 1, 0));
         service.announcePerson(event(null, 1, 1));
 
-        verify(client, never()).createTts(anyString(), anyString());
+        verify(client, never()).speak(anyString());
     }
 
     @Test
@@ -102,7 +124,7 @@ class BroadcastServiceTest {
     void announcesVehicleExit() {
         service.announceVehicle(vehicle("王五", "黑A12345", 0));
 
-        verify(client, timeout(3000)).createTts(anyString(), eq("王五 离开厂区"));
+        verify(client, timeout(3000)).speak("王五 离开厂区");
     }
 
     @Test
@@ -113,33 +135,18 @@ class BroadcastServiceTest {
                 null, null, "赵六", null, VehicleEvent.RESULT_DENY, "未登记", null, null, null);
         service.announceVehicle(denied);
 
-        verify(client, never()).createTts(anyString(), anyString());
+        verify(client, never()).speak(anyString());
     }
 
     @Test
-    @DisplayName("合成超时按失败落库，不影响通行")
-    void marksFailureWhenTtsNotReady() {
-        when(client.waitReady(anyLong(), anyString(), anyLong())).thenReturn(false);
+    @DisplayName("播报失败按失败落库，不影响通行")
+    void marksFailureWhenSpeakFails() {
+        doThrow(new BroadcastException("广播系统未受理播报")).when(client).speak(anyString());
 
         service.announcePerson(event("张三", 1, 1));
 
-        verify(repository, timeout(3000)).finish(eq(1L), eq(BroadcastLog.STATUS_FAIL), eq(null), any(), any(), any());
-        verify(client, never()).play(any());
-    }
-
-    @Test
-    @DisplayName("同一句话只合成一次：第二次直接播缓存，不再建预设文本")
-    void reusesCachedAudio() {
-        props.getBroadcast().setCooldownSeconds(0);
-        service.announcePerson(event("张三", 1, 1));
-
-        verify(client, timeout(3000)).play(List.of(77L));
-        org.mockito.Mockito.clearInvocations(client);
-        when(client.createTts(anyString(), anyString())).thenReturn(99L);
-        service.announcePerson(event("张三", 1, 1));
-
-        verify(client, timeout(3000)).play(List.of(77L));
-        verify(client, never()).createTts(anyString(), anyString());
+        verify(repository, timeout(3000))
+                .finish(eq(1L), eq(BroadcastLog.STATUS_FAIL), any(), any(), eq("广播系统未受理播报"), any());
     }
 
     @Test
@@ -151,13 +158,17 @@ class BroadcastServiceTest {
 
         service.announcePerson(event("张三", 1, 1));
 
-        verify(client, timeout(3000)).createTts(anyString(), eq("欢迎 张三 进入厂区"));
+        verify(client, timeout(3000)).speak("欢迎 张三 进入厂区");
         assertEquals("欢迎 张三 进入厂区", new BroadcastSettings(props, configRepository).render(true, "张三"));
     }
 
     private AccessEvent event(String name, int direction, int resultStatus) {
+        return event(name, "E000001", direction, resultStatus);
+    }
+
+    private AccessEvent event(String name, String personNo, int direction, int resultStatus) {
         return new AccessEvent("evt-" + System.nanoTime(), 1L, "SN1", 1L, direction, LocalDateTime.now(),
-                0, "E000001", name, "110***********0011", resultStatus, null, null, null,
+                0, personNo, name, "110***********0011", resultStatus, null, null, null,
                 false, 0, 1, null);
     }
 
