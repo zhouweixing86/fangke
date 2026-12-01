@@ -136,8 +136,7 @@ public class VisitController {
                     .append(csv(r.leaveTime() == null ? "" : DATETIME.format(r.leaveTime()))).append(',')
                     .append(csv(r.remark())).append("\r\n");
         }
-        response.getWriter().write(sb.toString());
-        response.getWriter().flush();
+        com.fangke.visitor.common.ExcelExport.write(response, "visit-register", sb.toString());
     }
 
     private String csv(String value) {

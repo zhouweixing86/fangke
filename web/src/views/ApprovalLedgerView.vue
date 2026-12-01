@@ -3,7 +3,7 @@
     <el-alert type="info" :closable="false" show-icon class="tip">
       <template #title>审批台账</template>
       每一次审批动作都会留痕：谁、在哪个审批科室、什么时候、通过还是驳回、意见与批准门点。
-      可按时间/结果/分管处领导筛选，导出的 CSV 可直接归档。
+      可按时间/结果/分管处领导筛选，导出的 Excel 可直接归档。
     </el-alert>
 
     <div class="toolbar">
@@ -113,7 +113,7 @@ async function doExport() {
   const url = URL.createObjectURL(blob as Blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `审批台账-${new Date().toISOString().slice(0, 10)}.csv`
+  link.download = `审批台账-${new Date().toISOString().slice(0, 10)}.xlsx`
   link.click()
   URL.revokeObjectURL(url)
   ElMessage.success('已导出')

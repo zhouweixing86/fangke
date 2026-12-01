@@ -156,8 +156,7 @@ public class AdminReportController {
                     .append(row.eventPass()).append(',')
                     .append(row.eventFail()).append("\r\n");
         }
-        response.getWriter().write(sb.toString());
-        response.getWriter().flush();
+        com.fangke.visitor.common.ExcelExport.write(response, "report", sb.toString());
     }
 
     private Map<String, Object> row(String key, long total, long a, long b) {

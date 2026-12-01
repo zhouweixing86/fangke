@@ -484,7 +484,7 @@ async function doExport() {
     const url = URL.createObjectURL(blob as Blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `通行汇总-${new Date().toISOString().slice(0, 10)}.csv`
+    link.download = `通行汇总-${new Date().toISOString().slice(0, 10)}.xlsx`
     link.click()
     URL.revokeObjectURL(url)
     ElMessage.success('已导出')

@@ -83,8 +83,7 @@ public class ApprovalLedgerController {
                     .append(csv(row.comment())).append(',')
                     .append(csv(gateNames(row.gateSnapshot()))).append("\r\n");
         }
-        response.getWriter().write(sb.toString());
-        response.getWriter().flush();
+        com.fangke.visitor.common.ExcelExport.write(response, "approval-ledger", sb.toString());
     }
 
     private Map<String, Object> toView(AdminQueryRepository.ApprovalRecordRow row) {

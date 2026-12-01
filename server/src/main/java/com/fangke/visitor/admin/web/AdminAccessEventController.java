@@ -61,8 +61,7 @@ public class AdminAccessEventController {
                     .append(csv(row.failReason())).append(',')
                     .append(csv(row.source() == 3 ? "人工开门" : "设备回调")).append("\r\n");
         }
-        response.getWriter().write(sb.toString());
-        response.getWriter().flush();
+        com.fangke.visitor.common.ExcelExport.write(response, "access-events", sb.toString());
     }
 
     /** CSV 转义：含逗号/引号/换行时用双引号包裹并把内部引号翻倍。 */
