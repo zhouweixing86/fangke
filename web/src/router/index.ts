@@ -56,12 +56,6 @@ const router = createRouter({
           meta: { title: '部门管理', adminOnly: true }
         },
         {
-          path: 'dept-qr',
-          name: 'dept-qr',
-          component: () => import('@/views/DeptQrView.vue'),
-          meta: { title: '部门二维码', adminOnly: true }
-        },
-        {
           path: 'employees',
           name: 'employees',
           component: () => import('@/views/EmployeeView.vue'),
@@ -130,8 +124,9 @@ const router = createRouter({
         {
           path: 'role-qr',
           name: 'role-qr',
-          component: () => import('@/views/RoleQrView.vue'),
-          meta: { title: '角色二维码', adminOnly: true }
+          // 整改：取消角色二维码，同一个菜单位置改为「部门二维码」（按部门扫码获得审批身份）
+          component: () => import('@/views/DeptQrView.vue'),
+          meta: { title: '部门二维码', adminOnly: true }
         },
         {
           path: 'wx-bindings',

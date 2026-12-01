@@ -154,7 +154,6 @@ const menuTree: MenuNode[] = [
     children: [
       { path: '/employees', title: '员工管理', icon: 'User', perm: 'employee:read' },
       { path: '/depts', title: '部门管理', icon: 'OfficeBuilding', perm: 'dept:read' },
-      { path: '/dept-qr', title: '部门二维码', icon: 'Grid', perm: 'dept:read' },
       { path: '/gates', title: '门点管理', icon: 'Place', perm: 'gate:read' },
       { path: '/devices', title: '设备管理', icon: 'Cpu', perm: 'device:read' },
       { path: '/vehicle-mqtt', title: '车闸对接', icon: 'Connection', perm: 'device:read' }
@@ -168,7 +167,7 @@ const menuTree: MenuNode[] = [
     children: [
       { path: '/approval-config', title: '审批配置', icon: 'Setting', perm: 'approval:read' },
       { path: '/approval-ledger', title: '审批台账', icon: 'Tickets', perm: 'approval:read' },
-      { path: '/role-qr', title: '角色二维码', icon: 'Grid', perm: 'user:read' },
+      { path: '/role-qr', title: '部门二维码', icon: 'Grid', perm: 'user:read' },
       { path: '/wx-bindings', title: '微信身份', icon: 'Avatar', perm: 'user:read' }
     ]
   },

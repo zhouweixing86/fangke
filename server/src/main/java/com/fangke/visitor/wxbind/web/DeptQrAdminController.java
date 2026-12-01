@@ -41,4 +41,10 @@ public class DeptQrAdminController {
                                                               HttpServletRequest request) {
         return ApiResponse.ok(service.regenerate(deptId, RoleGuard.currentUserId(request)));
     }
+
+    /** 小程序码：微信扫码直达小程序「绑定身份」页（链接二维码扫了只会打开网页）。 */
+    @GetMapping("/{deptId}/wxacode")
+    public ApiResponse<DeptQrService.WxacodeView> wxacode(@PathVariable Long deptId) {
+        return ApiResponse.ok(service.wxacode(deptId));
+    }
 }

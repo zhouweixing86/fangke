@@ -48,7 +48,6 @@ import type {
   TrafficRow,
   VehicleEventRow,
   VehiclePlateSnapshot,
-  WxRoleQr,
   WxBindingRow,
   ApprovalRecordRow,
   VehiclePlateSyncResult,
@@ -441,16 +440,8 @@ export const updateRole = (id: number, data: Record<string, unknown>) =>
   put<void>(`/admin/roles/${id}`, data)
 export const deleteRole = (id: number) => del<void>(`/admin/roles/${id}`)
 
-/* ---------------- 微信角色二维码（C-76） ---------------- */
-
-export const listWxRoleQr = () => get<WxRoleQr[]>('/admin/wx-role-qr')
-export const regenerateWxRoleQr = (roleId: number) =>
-  post<WxRoleQr>(`/admin/wx-role-qr/${roleId}/regenerate`)
-/** 小程序码（C-81）：未配置 AppID 时 configured=false，前端回退链接二维码 */
-export const fetchWxRoleWxacode = (roleId: number) =>
-  get<{ configured: boolean; imageBase64: string | null; hint: string | null }>(
-    `/admin/wx-role-qr/${roleId}/wxacode`
-  )
+/* ---------------- 部门二维码（原角色二维码，整改第 11 项） ---------------- */
+// 角色二维码页面已下线：统一改为按部门生成二维码，扫码获得该部门的审批身份。
 
 /* ---------------- 审批台账（C-80） ---------------- */
 
@@ -715,3 +706,9 @@ export const listDeptQr = () => get<DeptQrRow[]>('/admin/dept-qr')
 /** 生成／重置：重置后旧码立即失效 */
 export const regenerateDeptQr = (deptId: number) =>
   post<DeptQrRow>(`/admin/dept-qr/${deptId}/regenerate`)
+
+/** 小程序码（未配置 AppID 时 configured=false，前端回退链接二维码） */
+export const fetchDeptQrWxacode = (deptId: number) =>
+  get<{ configured: boolean; imageBase64: string | null; hint: string | null }>(
+    `/admin/dept-qr/${deptId}/wxacode`
+  )

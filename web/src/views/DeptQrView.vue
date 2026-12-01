@@ -7,6 +7,11 @@
       不设有效期，人员调岗用「重新生成」让旧码失效。
     </el-alert>
 
+    <el-alert v-if="hint" type="warning" :closable="false" show-icon class="tip">
+      <template #title>当前显示的是「链接二维码」</template>
+      {{ hint }}
+    </el-alert>
+
     <div class="toolbar">
       <el-button :icon="Refresh" @click="load">刷新</el-button>
       <span class="spacer" />
@@ -19,7 +24,8 @@
       <el-table-column prop="deptName" label="部门" min-width="160" sortable />
       <el-table-column label="二维码" width="120" align="center">
         <template #default="{ row }">
-          <img v-if="row.token && images[row.token]" :src="images[row.token]" class="qr" alt="部门二维码" />
+          <img v-if="wxacodes[row.deptId]" :src="wxacodes[row.deptId]" class="qr" alt="小程序码" />
+          <img v-else-if="row.token && images[row.token]" :src="images[row.token]" class="qr" alt="部门二维码" />
           <span v-else class="text-muted">未生成</span>
         </template>
       </el-table-column>
@@ -50,17 +56,34 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import QRCode from 'qrcode'
-import { listDeptQr, regenerateDeptQr } from '@/api'
+import { listDeptQr, regenerateDeptQr, fetchDeptQrWxacode } from '@/api'
 import type { DeptQrRow } from '@/api'
 
 const rows = ref<DeptQrRow[]>([])
 const images = reactive<Record<string, string>>({})
+/** 小程序码（base64），有值时优先展示 */
+const wxacodes = reactive<Record<number, string>>({})
+const hint = ref('')
 const loading = ref(false)
 
 /** 扫码入口：小程序「绑定身份」页，token 决定绑哪个部门 */
 function bindUrl(token: string) {
   const base = import.meta.env.VITE_MP_BIND_URL || `${location.origin}/bind`
   return `${base}?t=${token}`
+}
+
+async function loadWxacode(row: DeptQrRow) {
+  try {
+    const result = await fetchDeptQrWxacode(row.deptId)
+    if (result.configured && result.imageBase64) {
+      wxacodes[row.deptId] = `data:image/png;base64,${result.imageBase64}`
+      return true
+    }
+    if (result.hint) hint.value = result.hint
+  } catch {
+    // 小程序码拿不到不影响链接二维码
+  }
+  return false
 }
 
 async function render(row: DeptQrRow) {
@@ -74,9 +97,11 @@ async function render(row: DeptQrRow) {
 
 async function load() {
   loading.value = true
+  hint.value = ''
   try {
     rows.value = await listDeptQr()
     await Promise.all(rows.value.map(render))
+    await Promise.all(rows.value.filter((r) => r.token).map(loadWxacode))
   } finally {
     loading.value = false
   }

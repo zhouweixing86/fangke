@@ -20,16 +20,16 @@
         <el-alert v-if="!form.enabled" type="warning" :closable="false" show-icon style="margin-bottom: 10px"
           title="模板已停用：新提交的预约免审批、自动通过（不再生成审批待办，提交即发放门点权限）" />
         <el-alert type="info" :closable="false" show-icon style="margin-bottom: 10px"
-          title="保存后只影响「之后新提交的预约」：已在途的审批按提交时的层级/角色走完（提交时已快照流程），不会被新模板改变。" />
+          title="保存后只影响「之后新提交的预约」：已在途的审批按提交时的科室/人员走完（提交时已快照流程），不会被新模板改变。" />
 
         <div v-for="(node, i) in form.nodes" :key="i" class="node-card">
           <div class="node-head">
             <span class="seq">{{ i + 1 }}</span>
-            <el-input v-model="node.nodeName" placeholder="节点名称，如 保安审核" maxlength="64"
+            <el-input v-model="node.nodeName" placeholder="节点名称，如 部门领导审核" maxlength="64"
               style="width: 200px" />
             <el-radio-group v-model="node.assigneeType" size="small">
+              <el-radio-button :value="1">部门领导 / 指定人员</el-radio-button>
               <el-radio-button :value="2">按角色</el-radio-button>
-              <el-radio-button :value="1">指定人员</el-radio-button>
             </el-radio-group>
             <el-select v-if="node.assigneeType !== 1" v-model="node.assigneeRole" placeholder="处理角色"
               style="width: 190px">
@@ -154,7 +154,7 @@ const form = reactive<{
   templateName: '默认审批流程',
   enabled: true,
   remark: '',
-  nodes: [{ nodeName: '管理端审核', assigneeType: 2, assigneeRole: 'GUARD', userIds: [],
+  nodes: [{ nodeName: '部门领导审核', assigneeType: 1, assigneeRole: 'GUARD', userIds: [],
     approveMode: 'ANY', allowEditGates: true, ccRoles: [] }],
   submitCcRoles: [],
   deptId: undefined
@@ -192,7 +192,7 @@ async function loadFlow() {
 }
 
 function emptyNodes(): NodeForm[] {
-  return [{ nodeName: '管理端审核', assigneeType: 2, assigneeRole: 'GUARD', userIds: [],
+  return [{ nodeName: '部门领导审核', assigneeType: 1, assigneeRole: 'GUARD', userIds: [],
     approveMode: 'ANY', allowEditGates: true, ccRoles: [] }]
 }
 
@@ -234,7 +234,7 @@ async function loadReminder() {
 function addNode() {
   form.nodes.push({
     nodeName: `审批科室 ${form.nodes.length + 1}`,
-    assigneeType: 2,
+    assigneeType: 1,
     assigneeRole: 'GUARD',
     userIds: [],
     approveMode: 'ANY',

@@ -31,15 +31,37 @@ public class DeptQrService {
     private final EmployeeRepository employeeRepository;
     private final CryptoService crypto;
     private final AppAuthService appAuthService;
+    private final WxacodeService wxacodeService;
 
     public DeptQrService(DeptQrRepository repository, WxBindingRepository wxBindingRepository,
                          EmployeeRepository employeeRepository, CryptoService crypto,
-                         AppAuthService appAuthService) {
+                         AppAuthService appAuthService, WxacodeService wxacodeService) {
         this.repository = repository;
         this.wxBindingRepository = wxBindingRepository;
         this.employeeRepository = employeeRepository;
         this.crypto = crypto;
         this.appAuthService = appAuthService;
+        this.wxacodeService = wxacodeService;
+    }
+
+    /** 小程序码结果：未配置 AppID 时 configured=false，前端回退成链接二维码。 */
+    public record WxacodeView(boolean configured, String imageBase64, String hint) {
+    }
+
+    /** 部门二维码的小程序码（扫了直接进小程序「绑定身份」页并带上部门令牌）。 */
+    public WxacodeView wxacode(long deptId) {
+        if (!wxacodeService.configured()) {
+            return new WxacodeView(false, null,
+                    "未配置小程序 AppID/Secret，暂用链接二维码；配置 WX_APP_ID/WX_SECRET 后自动切换为小程序码");
+        }
+        DeptQrRepository.DeptQrRow row = repository.findByDeptId(deptId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "部门不存在：" + deptId));
+        if (row.token() == null || row.token().isBlank()) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "该部门还没有二维码，请先生成");
+        }
+        // scene 上限 32 字符：令牌本身就是 32 位十六进制，不能再加前缀
+        String scene = row.token().length() > 32 ? row.token().substring(0, 32) : row.token();
+        return new WxacodeView(true, wxacodeService.unlimitedBase64("pages/bind/bind", scene), null);
     }
 
     /** 扫码绑定结果：直接返回新 token，扫码人无需再登录一次。 */
