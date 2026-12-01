@@ -26,7 +26,7 @@
         @keyup.enter="search" />
       <el-button type="primary" @click="search">查询</el-button>
       <el-button :icon="Refresh" @click="load">刷新</el-button>
-      <el-button :icon="Download" :loading="exporting" @click="doExport">导出</el-button>
+      <el-button :icon="Download" :loading="exporting" @click="exportVisible = true">导出</el-button>
       <span class="spacer" />
       <span class="text-muted">一人一天一行：最早进入 / 最晚出去，点「详情」看当天全部进出与审批</span>
     </div>
@@ -318,12 +318,16 @@
       </div>
       <el-empty v-else description="该记录没有照片" />
     </el-dialog>
+
+    <ExportColumnsDialog v-model="exportVisible" title="导出通行汇总" :columns="exportColumns"
+      storage-key="export-cols-traffic" :loading="exporting" @confirm="doExport" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Download, Refresh } from '@element-plus/icons-vue'
+import ExportColumnsDialog from '@/components/ExportColumnsDialog.vue'
 import { ElMessage } from 'element-plus'
 import {
   exportTrafficSummary,
@@ -341,6 +345,10 @@ const activeTab = ref<'traffic' | 'vehicle' | 'denied'>('traffic')
 
 const loading = ref(false)
 const exporting = ref(false)
+const exportVisible = ref(false)
+/** 与后端导出表头一致 */
+const exportColumns = ['日期', '人员编号', '姓名', '类型', '部门', '通行方式', '最早进入', '最晚出去',
+  '进次数', '出次数', '总次数']
 const rows = ref<TrafficRow[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -477,10 +485,10 @@ function filters() {
   }
 }
 
-async function doExport() {
+async function doExport(cols?: string[]) {
   exporting.value = true
   try {
-    const blob = await exportTrafficSummary(filters())
+    const blob = await exportTrafficSummary({ ...filters(), cols: cols?.join(',') })
     const url = URL.createObjectURL(blob as Blob)
     const link = document.createElement('a')
     link.href = url

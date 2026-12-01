@@ -20,7 +20,7 @@
       <span class="spacer" />
       <el-button type="primary" :icon="Plus" @click="openCreate">新增登记</el-button>
       <el-button @click="openDict">基础字典</el-button>
-      <el-button @click="doExport">导出</el-button>
+      <el-button @click="exportVisible = true">导出</el-button>
     </div>
 
     <el-table v-loading="loading" :data="rows" border stripe>
@@ -151,6 +151,9 @@
         </template>
       </el-dialog>
     </el-dialog>
+
+    <ExportColumnsDialog v-model="exportVisible" title="导出来访登记" :columns="exportColumns"
+      storage-key="export-cols-visit" @confirm="doExport" />
   </div>
 </template>
 
@@ -170,6 +173,12 @@ import {
   visitDictOptions
 } from '@/api'
 import type { VisitDict, VisitDictType, VisitRegisterRow } from '@/api/types'
+import ExportColumnsDialog from '@/components/ExportColumnsDialog.vue'
+
+const exportVisible = ref(false)
+/** 与后端导出表头一致 */
+const exportColumns = ['区域', '事由', '姓名', '手机号', '车牌号', '来访单位', '人数', '到达时间',
+  '是否离开', '离开时间', '备注']
 
 const loading = ref(false)
 const saving = ref(false)
@@ -273,14 +282,15 @@ async function doLeave(row: VisitRegisterRow) {
   await load()
 }
 
-async function doExport() {
+async function doExport(cols?: string[]) {
   const blob = await exportVisitRegisters({
     keyword: query.keyword || undefined,
     areaId: query.areaId,
     causeId: query.causeId,
     status: query.status,
     from: query.range?.[0],
-    to: query.range?.[1]
+    to: query.range?.[1],
+    cols: cols?.join(',')
   })
   const url = URL.createObjectURL(blob as Blob)
   const link = document.createElement('a')
