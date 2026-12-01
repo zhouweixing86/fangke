@@ -110,6 +110,39 @@ public class JdbcApprovalTemplateRepository implements ApprovalTemplateRepositor
     }
 
     @Override
+    public TemplateDept deptScopeOf(Long templateId) {
+        if (templateId == null) {
+            return null;
+        }
+        List<TemplateDept> rows = jdbc.query("""
+                SELECT t.id AS template_id, t.dept_id, d.dept_name
+                FROM approval_template t
+                LEFT JOIN dept d ON d.id = t.dept_id AND d.deleted_at IS NULL
+                WHERE t.id = ?
+                """, (rs, i) -> {
+            long raw = rs.getLong("dept_id");
+            Long deptId = rs.wasNull() ? null : raw;
+            return new TemplateDept(rs.getLong("template_id"), deptId,
+                    deptId == null ? "全单位" : rs.getString("dept_name"));
+        }, templateId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    @Override
+    public List<TemplateDept> deptScopes() {
+        return jdbc.query("""
+                SELECT t.id AS template_id, t.dept_id, d.dept_name
+                FROM approval_template t
+                LEFT JOIN dept d ON d.id = t.dept_id AND d.deleted_at IS NULL
+                """, (rs, i) -> {
+            long raw = rs.getLong("dept_id");
+            Long deptId = rs.wasNull() ? null : raw;
+            return new TemplateDept(rs.getLong("template_id"), deptId,
+                    deptId == null ? "全单位" : rs.getString("dept_name"));
+        });
+    }
+
+    @Override
     public Optional<ApprovalNode> findNode(Long nodeId) {
         if (nodeId == null) {
             return Optional.empty();

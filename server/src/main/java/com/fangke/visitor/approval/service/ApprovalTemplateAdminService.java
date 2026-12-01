@@ -60,6 +60,11 @@ public class ApprovalTemplateAdminService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "审批模板不存在：" + id));
     }
 
+    /** 模板的部门范围（管理端列表展示用，整改第 2 项）。 */
+    public ApprovalTemplateRepository.TemplateDept deptScopeOf(Long templateId) {
+        return templateRepository.deptScopeOf(templateId);
+    }
+
     /** 角色下拉（管理端配置页用）。 */
     public List<AdminUserRepository.RoleRow> roles() {
         return adminUserRepository.roles();

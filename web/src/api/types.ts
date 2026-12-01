@@ -152,6 +152,9 @@ export interface ApprovalTemplateView {
   id: number
   templateName: string
   scope: string
+  /** 适用部门（整改第 2 项）；null/undefined 表示全单位兜底模板 */
+  deptId?: number | null
+  deptName?: string
   enabled: boolean
   remark: string
   nodes: ApprovalNodeView[]

@@ -40,6 +40,25 @@ public interface ApprovalTemplateRepository {
     default void saveDept(Long templateId, Long deptId) {
     }
 
+    /**
+     * 模板 → 部门范围（整改第 2 项，管理端列表展示用）。
+     *
+     * @param deptId   null 表示全单位兜底模板
+     * @param deptName 部门名；deptId 为 null 时为「全单位」
+     */
+    record TemplateDept(Long templateId, Long deptId, String deptName) {
+    }
+
+    /** 默认空列表，测试替身可忽略。 */
+    default List<TemplateDept> deptScopes() {
+        return List.of();
+    }
+
+    /** 单个模板的部门范围。 */
+    default TemplateDept deptScopeOf(Long templateId) {
+        return null;
+    }
+
     Optional<ApprovalNode> findNode(Long nodeId);
 
     /** 新建模板，返回主键。 */

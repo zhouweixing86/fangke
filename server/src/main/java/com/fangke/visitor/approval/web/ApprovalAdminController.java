@@ -159,6 +159,10 @@ public class ApprovalAdminController {
         view.put("scope", template.scope());
         view.put("enabled", template.enabled());
         view.put("remark", template.remark() == null ? "" : template.remark());
+        // 整改第 2 项：模板的适用部门（null/「全单位」= 兜底模板）
+        var deptScope = templateService.deptScopeOf(template.id());
+        view.put("deptId", deptScope == null ? null : deptScope.deptId());
+        view.put("deptName", deptScope == null ? "全单位" : deptScope.deptName());
 
         List<Map<String, Object>> nodes = new ArrayList<>();
         for (ApprovalNode node : template.orderedNodes()) {

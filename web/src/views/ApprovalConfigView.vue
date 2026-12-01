@@ -4,6 +4,9 @@
       <el-tab-pane label="审批流程" name="flow">
         <div class="toolbar">
           <el-input v-model="form.templateName" placeholder="模板名称" style="width: 220px" maxlength="64" />
+          <el-select v-model="form.deptId" placeholder="适用部门（全单位）" clearable style="width: 200px">
+            <el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" />
+          </el-select>
           <el-switch v-model="form.enabled" active-text="启用" inactive-text="停用" />
           <span class="spacer" />
           <el-tag type="info" size="small">节点按顺序串行执行，最后一个节点通过才下发门禁授权</el-tag>
@@ -92,6 +95,7 @@ import {
   createApprovalTemplate,
   getApprovalConfig,
   listApprovalTemplates,
+  listDepts,
   updateApprovalConfig,
   updateApprovalTemplate
 } from '@/api'
@@ -100,6 +104,7 @@ import type { ApprovalNodeView, RoleOption } from '@/api/types'
 const tab = ref('flow')
 const saving = ref(false)
 const roles = ref<RoleOption[]>([])
+const depts = ref<import('@/api/types').DeptView[]>([])
 
 interface NodeForm {
   nodeName: string
@@ -116,6 +121,7 @@ const form = reactive<{
   remark: string
   nodes: NodeForm[]
   submitCcRoles: string[]
+  deptId: number | undefined
 }>({
   id: null,
   templateName: '默认审批流程',
@@ -123,7 +129,8 @@ const form = reactive<{
   remark: '',
   nodes: [{ nodeName: '管理端审核', assigneeRole: 'GUARD', approveMode: 'ANY',
     allowEditGates: true, ccRoles: [] }],
-  submitCcRoles: []
+  submitCcRoles: [],
+  deptId: undefined
 })
 
 const reminder = reactive({ reminderIntervalMin: 30, reminderMaxPerTask: 3 })
@@ -156,6 +163,7 @@ async function loadFlow() {
   form.templateName = template.templateName
   form.enabled = template.enabled
   form.remark = template.remark
+  form.deptId = template.deptId ?? undefined
   form.nodes = template.nodes.map(toFormNode)
   form.submitCcRoles = template.submitCcRoles || []
   if (form.nodes.length === 0) {
@@ -209,6 +217,7 @@ async function saveFlow() {
     enabled: form.enabled,
     remark: form.remark,
     submitCcRoles: form.submitCcRoles,
+    deptId: form.deptId ?? null,
     nodes: form.nodes.map((n) => ({
       nodeName: n.nodeName.trim(),
       assigneeRole: n.assigneeRole,
@@ -248,6 +257,7 @@ async function saveReminder() {
 }
 
 onMounted(async () => {
+  depts.value = await listDepts()
   await loadRoles()
   await Promise.all([loadFlow(), loadReminder()])
 })
