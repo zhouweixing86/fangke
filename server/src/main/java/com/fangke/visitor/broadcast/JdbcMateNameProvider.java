@@ -13,7 +13,7 @@ public class JdbcMateNameProvider implements MateNameProvider {
 
     /** 只认「今天、未被取消/拒绝」的预约：状态 20 待审 ~ 50 已签退。 */
     private static final String SQL = """
-            SELECT DISTINCT m.name
+            SELECT m.name
             FROM appointment_mate m
             JOIN appointment a ON a.id = m.appointment_id
             JOIN visitor v ON v.id = a.visitor_id
@@ -22,7 +22,8 @@ public class JdbcMateNameProvider implements MateNameProvider {
               AND m.name IS NOT NULL AND m.name <> ''
               AND a.status BETWEEN 20 AND 50
               AND a.start_time >= ? AND a.start_time < ?
-            ORDER BY m.id
+            GROUP BY m.name
+            ORDER BY MIN(m.id)
             """;
 
     private final JdbcTemplate jdbc;
