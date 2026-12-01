@@ -3,6 +3,12 @@
     <el-tabs v-model="tab">
       <el-tab-pane label="审批流程" name="flow">
         <div class="toolbar">
+          <el-select :model-value="form.id ?? undefined" placeholder="切换模板" clearable
+            style="width: 220px" @change="pickTemplate">
+            <el-option v-for="t in templates" :key="t.id" :value="t.id"
+              :label="`${t.templateName}（${t.deptName || '全单位'}）`" />
+          </el-select>
+          <el-button @click="newTemplate">新建模板</el-button>
           <el-input v-model="form.templateName" placeholder="模板名称" style="width: 220px" maxlength="64" />
           <el-select v-model="form.deptId" placeholder="适用部门（全单位）" clearable style="width: 200px">
             <el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" />
@@ -149,16 +155,36 @@ async function loadRoles() {
   roles.value = await approvalRoles()
 }
 
+const templates = ref<import('@/api/types').ApprovalTemplateView[]>([])
+
+/** 拉全部模板：一个部门可以有一套，全单位再留一套兜底（整改第 2 项）。 */
 async function loadFlow() {
-  const list = await listApprovalTemplates()
-  const template = list[0]
-  if (!template) {
-    form.id = null
-    form.nodes = [{ nodeName: '管理端审核', assigneeRole: 'GUARD', approveMode: 'ANY',
-      allowEditGates: true, ccRoles: [] }]
-    form.submitCcRoles = []
+  templates.value = await listApprovalTemplates()
+  const current = templates.value.find((t) => t.id === form.id) ?? templates.value[0]
+  if (!current) {
+    newTemplate()
     return
   }
+  applyTemplate(current)
+}
+
+function emptyNodes(): NodeForm[] {
+  return [{ nodeName: '管理端审核', assigneeRole: 'GUARD', approveMode: 'ANY',
+    allowEditGates: true, ccRoles: [] }]
+}
+
+/** 新建：清空表单但不入库，保存时再创建 */
+function newTemplate() {
+  form.id = null
+  form.templateName = '默认审批流程'
+  form.enabled = true
+  form.remark = ''
+  form.deptId = undefined
+  form.nodes = emptyNodes()
+  form.submitCcRoles = []
+}
+
+function applyTemplate(template: import('@/api/types').ApprovalTemplateView) {
   form.id = template.id
   form.templateName = template.templateName
   form.enabled = template.enabled
@@ -167,9 +193,13 @@ async function loadFlow() {
   form.nodes = template.nodes.map(toFormNode)
   form.submitCcRoles = template.submitCcRoles || []
   if (form.nodes.length === 0) {
-    form.nodes = [{ nodeName: '管理端审核', assigneeRole: 'GUARD', approveMode: 'ANY',
-      allowEditGates: true, ccRoles: [] }]
+    form.nodes = emptyNodes()
   }
+}
+
+function pickTemplate(id: number) {
+  const template = templates.value.find((t) => t.id === id)
+  if (template) applyTemplate(template)
 }
 
 async function loadReminder() {
@@ -231,7 +261,9 @@ async function saveFlow() {
     if (form.id) {
       await updateApprovalTemplate(form.id, payload)
     } else {
-      await createApprovalTemplate(payload)
+      // 新建后记住新 id，刷新列表时仍停留在刚建的这套上
+      const created = await createApprovalTemplate(payload)
+      form.id = created?.id ?? null
     }
     ElMessage.success('审批流程已保存')
     await loadFlow()
