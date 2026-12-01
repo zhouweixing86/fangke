@@ -15,10 +15,9 @@ const router = createRouter({
       component: () => import('@/layouts/MainLayout.vue'),
       children: [
         {
+          // 保安工作台已按整改第 14 项取消：登录后直接进业务首页
           path: '',
-          name: 'guard',
-          component: () => import('@/views/GuardView.vue'),
-          meta: { title: '保安工作台', guardOnly: true }
+          redirect: '/visit'
         },
         {
           path: 'devices',

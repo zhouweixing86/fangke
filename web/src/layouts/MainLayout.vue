@@ -134,7 +134,6 @@ interface MenuGroup {
 type MenuNode = MenuItem | MenuGroup
 
 const menuTree: MenuNode[] = [
-  { path: '/', title: '保安工作台', icon: 'Monitor', perm: 'dashboard:read' },
   {
     key: 'visit',
     title: '访客与通行',
