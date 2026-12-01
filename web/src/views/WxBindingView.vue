@@ -2,7 +2,7 @@
   <div class="page-card">
     <el-alert type="warning" :closable="false" show-icon class="tip">
       <template #title>微信身份管理</template>
-      访客/员工扫「角色二维码」后填姓名+手机号即获得角色。若有预料之外的人绑定了身份，在这里**撤销角色**或**解除绑定**：
+      访客/员工扫「部门二维码」后填姓名+手机号即获得该科室的审批身份。若有预料之外的人绑定了身份，在这里**撤销角色**或**解除绑定**：
       撤销角色只去掉这一个身份；解除绑定会清空该微信的全部身份，下次进入回到普通访客。
     </el-alert>
 
@@ -17,7 +17,7 @@
     <el-table v-loading="loading" :data="rows" border stripe>
       <el-table-column prop="name" label="姓名" width="120"  sortable />
       <el-table-column prop="phoneMask" label="手机号" width="140"  sortable />
-      <el-table-column label="已授予角色" min-width="260">
+      <el-table-column label="科室" min-width="260">
         <template #default="{ row }">
           <el-tag v-for="code in roleCodesOf(row)" :key="code" size="small" type="success" closable
             class="role-tag" @close="revokeRole(row, code)">
@@ -26,13 +26,13 @@
           <span v-if="roleCodesOf(row).length === 0" class="text-muted">无角色</span>
         </template>
       </el-table-column>
-      <el-table-column label="员工档案" width="110">
+      <el-table-column label="科室负责人" width="110">
         <template #default="{ row }">
           <el-tag v-if="row.employeeId" size="small" type="info">已关联</el-tag>
           <span v-else class="text-muted">-</span>
         </template>
       </el-table-column>
-      <el-table-column prop="openid" label="openid" min-width="180" show-overflow-tooltip  sortable />
+      <el-table-column prop="openid" label="微信ID" min-width="180" show-overflow-tooltip  sortable />
       <el-table-column prop="createdAt" label="绑定时间" width="170"  sortable />
       <el-table-column label="操作" width="130" fixed="right">
         <template #default="{ row }">
