@@ -146,8 +146,10 @@ export interface ApprovalNodeView {
   /** 1=指定人员 2=按角色（默认） */
   assigneeType?: number
   assigneeRole: string
-  /** 指定人员节点的后台账号 id */
+  /** 指定人员节点的后台账号 id（已停用） */
   userIds?: number[]
+  /** 部门领导节点指定的审批部门；为空＝申请单所属部门 */
+  deptId?: number | null
   approveMode: string
   approveModeText: string
   allowEditGates: boolean

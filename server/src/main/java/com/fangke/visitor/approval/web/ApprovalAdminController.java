@@ -45,7 +45,7 @@ public class ApprovalAdminController {
     public record NodeRequest(String nodeName, String assigneeRole, String approveMode,
                               Boolean allowEditGates, List<String> ccRoles,
                               /* 整改第 5 项：1 指定人员 / 2 角色（默认） */
-                              Integer assigneeType, List<Long> userIds) {
+                              Integer assigneeType, List<Long> userIds, Long deptId) {
     }
 
     public record TemplateRequest(String templateName, Boolean enabled, String remark,
@@ -143,7 +143,7 @@ public class ApprovalAdminController {
             for (NodeRequest node : request.nodes()) {
                 nodes.add(new ApprovalTemplateAdminService.NodeSpec(node.nodeName(), node.assigneeRole(),
                         node.approveMode(), node.allowEditGates(), node.ccRoles(),
-                        node.assigneeType(), node.userIds()));
+                        node.assigneeType(), node.userIds(), node.deptId()));
             }
         }
         return new ApprovalTemplateAdminService.TemplateSpec(
@@ -176,6 +176,9 @@ public class ApprovalAdminController {
             item.put("assigneeRole", node.assigneeRole());
             item.put("assigneeType", node.assigneeType());
             item.put("userIds", node.userIds() == null ? List.of() : node.userIds());
+            // 部门领导节点指定了「别的部门」时，从 DEPT:<id> 还原出来给前端回显
+            item.put("deptId", node.assigneeRole() != null && node.assigneeRole().startsWith("DEPT:")
+                    ? Long.valueOf(node.assigneeRole().substring(5)) : null);
             item.put("approveMode", node.approveMode());
             item.put("approveModeText", node.modeText());
             item.put("allowEditGates", node.allowEditGates());

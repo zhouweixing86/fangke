@@ -27,18 +27,11 @@
             <span class="seq">{{ i + 1 }}</span>
             <el-input v-model="node.nodeName" placeholder="节点名称，如 部门领导审核" maxlength="64"
               style="width: 200px" />
-            <el-radio-group v-model="node.assigneeType" size="small">
-              <el-radio-button :value="4">部门领导</el-radio-button>
-              <el-radio-button :value="1">指定人员</el-radio-button>
-            </el-radio-group>
-            <el-select v-if="node.assigneeType === 1" v-model="node.userIds" multiple clearable filterable
-              placeholder="选择审批人（可多选，任一人通过即办结）" style="width: 260px">
-              <el-option v-for="u in users" :key="u.id" :value="u.id"
-                :label="u.realName || u.username" />
+            <el-tag type="info" size="small">部门领导审批</el-tag>
+            <el-select v-model="node.deptId" clearable filterable placeholder="默认本部门（申请单所属部门）"
+              style="width: 260px">
+              <el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" />
             </el-select>
-            <el-tag v-else type="info" size="small" title="由该部门二维码的绑定人处理">
-              该部门二维码绑定人可批
-            </el-tag>
             <el-tag type="info" size="small" title="一个节点只建一条待办，该角色任意一人处理即办结">
               或签（任一人通过）
             </el-tag>
@@ -72,8 +65,7 @@
           <span class="label">提交时抄送</span>
           <el-select v-model="form.submitCcDeptIds" multiple clearable filterable placeholder="访客提交预约时通知这些部门"
             style="width: 420px">
-            <el-option v-for="r in roles" :key="r.roleCode" :value="r.roleCode"
-              :label="`${r.roleName}（${r.roleCode}）`" />
+            <el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" />
           </el-select>
         </div>
 
@@ -137,6 +129,8 @@ interface NodeForm {
   allowEditGates: boolean
   /** 办结后抄送部门（对应后端 approval_cc 的 DEPT:<id>） */
   ccDeptIds: number[]
+  /** 部门领导节点：指定由哪个部门的领导审批；为空＝申请单所属部门 */
+  deptId?: number
 }
 
 const form = reactive<{
@@ -152,8 +146,8 @@ const form = reactive<{
   templateName: '默认审批流程',
   enabled: true,
   remark: '',
-  nodes: [{ nodeName: '部门领导审核', assigneeType: 1, assigneeRole: 'GUARD', userIds: [],
-    approveMode: 'ANY', allowEditGates: true, ccDeptIds: [] }],
+  nodes: [{ nodeName: '部门领导审核', assigneeType: 4, assigneeRole: '', userIds: [],
+    approveMode: 'ANY', allowEditGates: true, ccDeptIds: [], deptId: undefined }],
   submitCcDeptIds: [],
   deptId: undefined
 })
@@ -163,12 +157,13 @@ const reminder = reactive({ reminderIntervalMin: 30, reminderMaxPerTask: 3 })
 function toFormNode(node: ApprovalNodeView): NodeForm {
   return {
     nodeName: node.nodeName,
-    assigneeType: node.assigneeType ?? 2,
+    assigneeType: 4,
     assigneeRole: node.assigneeRole || 'GUARD',
     userIds: node.userIds || [],
     approveMode: node.approveMode || 'SINGLE',
     allowEditGates: node.allowEditGates !== false,
-    ccDeptIds: (node.ccRoles || []).filter((c) => c.startsWith("DEPT:")).map((c) => Number(c.slice(5)))
+    ccDeptIds: (node.ccRoles || []).filter((c) => c.startsWith("DEPT:")).map((c) => Number(c.slice(5))),
+    deptId: node.deptId ?? undefined
   }
 }
 
@@ -277,9 +272,10 @@ async function saveFlow() {
     deptId: form.deptId ?? null,
     nodes: form.nodes.map((n) => ({
       nodeName: n.nodeName.trim(),
-      assigneeType: n.assigneeType,
-      assigneeRole: n.assigneeType === 1 ? null : n.assigneeRole,
-      userIds: n.assigneeType === 1 ? n.userIds : [],
+      assigneeType: 4,
+      deptId: n.deptId ?? null,
+      assigneeRole: null,
+      userIds: [],
       approveMode: n.approveMode,
       allowEditGates: n.allowEditGates,
       ccRoles: n.ccDeptIds.map((id) => `DEPT:${id}`)

@@ -36,7 +36,7 @@ public class ApprovalTemplateAdminService {
     public record NodeSpec(String nodeName, String assigneeRole, String approveMode,
                            Boolean allowEditGates, List<String> ccRoles,
                            /* 整改第 5 项：1 指定人员 / 2 角色（默认） */
-                           Integer assigneeType, List<Long> userIds) {
+                           Integer assigneeType, List<Long> userIds, Long deptId) {
     }
 
     /** 整份模板：节点 + 提交时抄送 + 适用部门（null=全单位兜底，整改第 2 项）。 */
@@ -120,7 +120,8 @@ public class ApprovalTemplateAdminService {
                     ? spec.userIds().stream().distinct().toList() : List.of();
             entities.add(new ApprovalNode(null, templateId, i + 1, spec.nodeName().trim(),
                     type,
-                    type == ApprovalNode.TYPE_DEPT ? ApprovalNode.DEPT_ROLE
+                    type == ApprovalNode.TYPE_DEPT
+                            ? (spec.deptId() == null ? ApprovalNode.DEPT_ROLE : "DEPT:" + spec.deptId())
                             : type == ApprovalNode.TYPE_PERSON ? null : spec.assigneeRole().trim(),
                     ApprovalNode.MODE_ANY,
                     spec.allowEditGates() == null || spec.allowEditGates(), userIds));

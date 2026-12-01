@@ -22,10 +22,14 @@
 
     <el-table v-loading="loading" :data="rows" border stripe>
       <el-table-column prop="deptName" label="部门" min-width="160" sortable />
-      <el-table-column label="二维码" width="120" align="center">
+      <el-table-column label="二维码" width="170" align="center">
         <template #default="{ row }">
-          <img v-if="wxacodes[row.deptId]" :src="wxacodes[row.deptId]" class="qr" alt="小程序码" />
-          <img v-else-if="row.token && images[row.token]" :src="images[row.token]" class="qr" alt="部门二维码" />
+          <el-image v-if="wxacodes[row.deptId]" :src="wxacodes[row.deptId]"
+            :preview-src-list="[wxacodes[row.deptId]]" preview-teleported fit="contain"
+            class="qr" title="点击查看大图" />
+          <el-image v-else-if="row.token && images[row.token]" :src="images[row.token]"
+            :preview-src-list="[images[row.token]]" preview-teleported fit="contain"
+            class="qr" title="点击查看大图" />
           <span v-else class="text-muted">未生成</span>
         </template>
       </el-table-column>
@@ -139,9 +143,10 @@ onMounted(load)
 }
 
 .qr {
-  width: 88px;
-  height: 88px;
+  width: 140px;
+  height: 140px;
   display: block;
   margin: 0 auto;
+  cursor: zoom-in;
 }
 </style>
