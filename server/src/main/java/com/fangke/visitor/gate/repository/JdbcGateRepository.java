@@ -96,4 +96,16 @@ public class JdbcGateRepository implements GateRepository {
                         Integer.class, gateCode, excludeId);
         return count != null && count > 0;
     }
+
+    @Override
+    public String nextCode() {
+        Long max = jdbc.queryForObject("SELECT COALESCE(MAX(id), 0) FROM gate", Long.class);
+        long n = (max == null ? 0 : max) + 1;
+        String code = "G" + String.format("%04d", n);
+        while (existsCode(code, null)) {
+            n++;
+            code = "G" + String.format("%04d", n);
+        }
+        return code;
+    }
 }

@@ -71,10 +71,8 @@ export interface DeviceCapabilityRow {
 
 export interface DeptView {
   id: number
-  code: string
+  /** 界面只填「部门分类」；编码由后台生成，不在界面出现（整改第 3 项） */
   name: string
-  parentId: number
-  sortNo: number
   /** 该部门下的员工数（有员工时不允许删除） */
   employeeCount: number
 }
@@ -82,7 +80,6 @@ export interface DeptView {
 export interface EmployeeView {
   id: number
   personNo: string
-  empNo: string
   name: string
   deptId: number | null
   deptName: string

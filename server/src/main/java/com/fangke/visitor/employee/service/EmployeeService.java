@@ -70,16 +70,18 @@ public class EmployeeService {
 
     @Transactional
     public Employee create(EmployeeRequest request, Long operatorId) {
-        String empNo = EmployeeValidator.validateEmpNo(request.empNo());
+        // 工号不再由界面填写（整改第 1 项）：留空时直接用人员编号顶替，库中唯一约束不变
+        String inputEmpNo = request.empNo() == null || request.empNo().isBlank()
+                ? null : EmployeeValidator.validateEmpNo(request.empNo());
         EmployeeValidator.requireText(request.name(), "姓名");
-        if (repository.existsEmpNo(empNo, null)) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "工号已存在：" + empNo);
+        if (inputEmpNo != null && repository.existsEmpNo(inputEmpNo, null)) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "工号已存在：" + inputEmpNo);
         }
 
         Employee employee = new Employee();
-        employee.setEmpNo(empNo);
-        // 人员编号全局递增（与工号里的数字无关），避免不同工号算出同一个编号撞唯一键
+        // 人员编号全局递增（与工号无关），避免不同工号算出同一个编号撞唯一键
         employee.setPersonNo(String.format("E%06d", repository.nextPersonSeq()));
+        employee.setEmpNo(inputEmpNo != null ? inputEmpNo : employee.getPersonNo());
         employee.setName(request.name().trim());
         requireDept(request.deptId());
         employee.setDeptId(request.deptId());
@@ -104,10 +106,13 @@ public class EmployeeService {
                     throw e;
                 }
                 employee.setPersonNo(String.format("E%06d", repository.nextPersonSeq()));
+                if (inputEmpNo == null) {
+                    employee.setEmpNo(employee.getPersonNo());
+                }
             }
         }
         employee.setId(id);
-        log.info("新增员工 empNo={} personNo={} operator={}", empNo, employee.getPersonNo(), operatorId);
+        log.info("新增员工 personNo={} operator={}", employee.getPersonNo(), operatorId);
         return employee;
     }
 
@@ -157,6 +162,27 @@ public class EmployeeService {
         employee.setStatus(Employee.STATUS_ACTIVE);
         log.info("恢复在职 id={} empNo={} operator={}", id, employee.getEmpNo(), operatorId);
         return employee;
+    }
+
+    /**
+     * 物理删除（整改第 7 项）：删除后不可恢复，甲方确认不保留删除前备份。
+     *
+     * <p>授权与设备名单必须先由调用方撤销（{@link com.fangke.visitor.employee.web.EmployeeController}），
+     * 这里只清档案、照片（含对象存储文件）与指向该员工的引用。
+     */
+    @Transactional
+    public void purge(Long id, Long operatorId) {
+        Employee employee = get(id);
+        for (EmployeeFace face : faceRepository.listByEmployee(id)) {
+            if (face.ossKey() != null) {
+                storage.deleteObject(face.ossKey());
+            }
+            if (face.ossKeyStd() != null) {
+                storage.deleteObject(face.ossKeyStd());
+            }
+        }
+        repository.hardDelete(id);
+        log.info("物理删除员工 id={} name={} operator={}", id, employee.getName(), operatorId);
     }
 
     public Employee get(Long id) {
@@ -232,7 +258,7 @@ public class EmployeeService {
 
     /**
      * 模板列（第 1 行为表头）：
-     * 工号 | 姓名 | 部门编码 | 职务 | 手机号 | 身份证号 | 有效期起 | 有效期止 | 备注 | 车牌号
+     * 工号（可留空） | 姓名 | 部门分类（名称，兼容旧模板的部门编码） | 职务 | 手机号 | 身份证号 | 有效期起 | 有效期止 | 备注 | 车牌号
      */
     public ImportResult importExcel(InputStream in, Long operatorId) {
         List<ImportResult.RowError> errors = new ArrayList<>();
@@ -248,10 +274,14 @@ public class EmployeeService {
                 }
                 total++;
                 try {
-                    String deptCode = cell(row, 2, formatter);
-                    Long deptId = deptRepository.findIdByCode(deptCode);
-                    if (deptCode != null && !deptCode.isBlank() && deptId == null) {
-                        throw new BusinessException(ErrorCode.PARAM_INVALID, "部门编码不存在：" + deptCode);
+                    String deptText = cell(row, 2, formatter);
+                    Long deptId = deptRepository.findIdByCode(deptText);
+                    if (deptId == null) {
+                        // 第 3 列现在填「部门分类」名称；旧模板里填部门编码仍然兼容
+                        deptId = deptRepository.findIdByName(deptText);
+                    }
+                    if (deptText != null && !deptText.isBlank() && deptId == null) {
+                        throw new BusinessException(ErrorCode.PARAM_INVALID, "部门不存在：" + deptText);
                     }
                     create(new EmployeeRequest(
                             cell(row, 0, formatter),

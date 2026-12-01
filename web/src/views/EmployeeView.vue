@@ -1,7 +1,7 @@
 <template>
   <div class="page-card">
     <div class="toolbar">
-      <el-input v-model="query.keyword" placeholder="工号 / 姓名 / 手机号后四位" clearable
+      <el-input v-model="query.keyword" placeholder="姓名 / 手机号后四位" clearable
         style="width: 240px" @keyup.enter="search" />
       <el-select v-model="query.status" placeholder="状态" clearable style="width: 120px">
         <el-option label="在职" :value="1" />
@@ -19,7 +19,6 @@
     </div>
 
     <el-table v-loading="loading" :data="rows" border stripe>
-      <el-table-column prop="empNo" label="工号" width="100"  sortable />
       <el-table-column prop="name" label="姓名" width="110"  sortable />
       <el-table-column prop="deptName" label="部门" width="110"  sortable />
       <el-table-column prop="plateNo" label="车牌" width="110" sortable>
@@ -47,13 +46,14 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="260" fixed="right">
+      <el-table-column label="操作" width="310" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="primary" @click="openFace(row)">照片</el-button>
           <el-button link type="primary" @click="syncOne(row)">下发</el-button>
           <el-button v-if="row.status === 3" link type="success" @click="enable(row)">恢复在职</el-button>
           <el-button v-else link type="danger" @click="stop(row)">停用</el-button>
+          <el-button link type="danger" @click="purge(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -65,9 +65,6 @@
 
     <el-dialog v-model="formVisible" :title="form.id ? '编辑员工' : '新增员工'" width="620px">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
-        <el-form-item label="工号" prop="empNo">
-          <el-input v-model="form.empNo" :disabled="!!form.id" placeholder="1~16 位字母数字" />
-        </el-form-item>
         <el-form-item label="姓名" prop="name">
           <el-input v-model="form.name" />
         </el-form-item>
@@ -156,6 +153,7 @@ import {
   listEmployeeFaces,
   listEmployees,
   listVisitDict,
+  purgeEmployee,
   stopEmployee,
   syncAllEmployees,
   syncEmployee,
@@ -190,7 +188,6 @@ const validFrom = ref<string | null>(null)
 const validTo = ref<string | null>(null)
 const form = reactive<Record<string, any>>({
   id: null,
-  empNo: '',
   name: '',
   deptId: null,
   title: '',
@@ -201,7 +198,6 @@ const form = reactive<Record<string, any>>({
 })
 
 const rules: FormRules = {
-  empNo: [{ required: true, message: '请输入工号', trigger: 'blur' }],
   name: [{ required: true, message: '请输入姓名', trigger: 'blur' }]
 }
 
@@ -231,7 +227,7 @@ function search() {
 }
 
 function openCreate() {
-  Object.assign(form, { id: null, empNo: '', name: '', deptId: null, title: '', plateNo: '', phone: '', idCard: '', remark: '' })
+  Object.assign(form, { id: null, name: '', deptId: null, title: '', plateNo: '', phone: '', idCard: '', remark: '' })
   validFrom.value = null
   validTo.value = null
   formVisible.value = true
@@ -240,7 +236,6 @@ function openCreate() {
 function openEdit(row: EmployeeView) {
   Object.assign(form, {
     id: row.id,
-    empNo: row.empNo,
     name: row.name,
     deptId: row.deptId,
     title: row.title,
@@ -259,7 +254,6 @@ async function save() {
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
   const payload: Record<string, unknown> = {
-    empNo: form.empNo,
     name: form.name,
     deptId: form.deptId,
     title: form.title,
@@ -295,6 +289,24 @@ async function stop(row: EmployeeView) {
   await stopEmployee(row.id)
   ElMessage.success('已停用')
   await load()
+}
+
+/** 物理删除（整改第 7 项）：授权、设备名单、人脸照片、车牌一并清掉，不可恢复 */
+async function purge(row: EmployeeView) {
+  await ElMessageBox.confirm(
+    `删除后「${row.name}」的档案、人脸照片、车牌与门禁名单将一并清除，且不可恢复。` +
+      `如只是暂不让其通行，请改用「停用」。确认删除？`,
+    '删除员工',
+    { type: 'warning', confirmButtonText: '确认删除', confirmButtonClass: 'el-button--danger' }
+  )
+  try {
+    await purgeEmployee(row.id)
+    ElMessage.success('已删除')
+    await load()
+  } catch (error) {
+    const message = (error as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(message || '删除失败')
+  }
 }
 
 /** 恢复在职：等于重新新增一遍，授权与设备名单会重新下发 */

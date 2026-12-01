@@ -51,6 +51,28 @@ public class JdbcDeptRepository implements DeptRepository {
     }
 
     @Override
+    public Long findIdByName(String name) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        List<Long> ids = jdbc.query("SELECT id FROM dept WHERE dept_name = ? AND deleted_at IS NULL",
+                (rs, i) -> rs.getLong(1), name.trim());
+        return ids.stream().findFirst().orElse(null);
+    }
+
+    @Override
+    public String nextCode() {
+        Long max = jdbc.queryForObject("SELECT COALESCE(MAX(id), 0) FROM dept", Long.class);
+        long n = (max == null ? 0 : max) + 1;
+        String code = "D" + String.format("%04d", n);
+        while (existsCode(code, null)) {
+            n++;
+            code = "D" + String.format("%04d", n);
+        }
+        return code;
+    }
+
+    @Override
     public long insert(String code, String name, Long parentId, int sortNo) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(connection -> {

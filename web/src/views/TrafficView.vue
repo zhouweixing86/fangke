@@ -213,13 +213,10 @@
       <template v-if="detail">
         <el-descriptions v-if="detail.personType === 'EMPLOYEE'" :column="3" border size="small">
           <el-descriptions-item label="姓名">{{ detail.personName || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="工号">{{ detail.empNo || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="人员编号">{{ detail.personNo }}</el-descriptions-item>
           <el-descriptions-item label="部门">
             <el-tag size="small" type="info">{{ detail.deptName || '未分配' }}</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="职务">{{ detail.title || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="状态">{{ detail.statusText || '-' }}</el-descriptions-item>
           <el-descriptions-item label="手机">{{ detail.phoneMask || '-' }}</el-descriptions-item>
           <el-descriptions-item label="车牌">{{ detail.plateNo || '-' }}</el-descriptions-item>
           <el-descriptions-item label="证件有效期">
@@ -229,7 +226,6 @@
 
         <el-descriptions v-else :column="2" border size="small">
           <el-descriptions-item label="姓名">{{ detail.personName || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="人员编号">{{ detail.personNo }}</el-descriptions-item>
           <el-descriptions-item label="单位">{{ detail.company || '-' }}</el-descriptions-item>
           <el-descriptions-item label="手机">{{ detail.phoneMask || '-' }}</el-descriptions-item>
           <el-descriptions-item label="人脸">
@@ -255,7 +251,6 @@
             <el-descriptions :column="2" size="small" border>
               <el-descriptions-item label="事由" :span="2">{{ a.purpose || '-' }}</el-descriptions-item>
               <el-descriptions-item label="访客类型">{{ a.visitorType || '-' }}</el-descriptions-item>
-              <el-descriptions-item label="被访人">{{ a.visitEmployeeName || '-' }}</el-descriptions-item>
               <el-descriptions-item label="批准门点">{{ a.approvedGates || '-' }}</el-descriptions-item>
               <el-descriptions-item label="车牌">{{ a.plateNo || '-' }}</el-descriptions-item>
               <el-descriptions-item label="随行人员">

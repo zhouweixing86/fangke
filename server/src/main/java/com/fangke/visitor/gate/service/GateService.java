@@ -133,7 +133,11 @@ public class GateService {
 
     @Transactional
     public long create(String gateCode, String gateName, Integer gateType, Integer sortNo, String remark) {
-        String code = normalizeCode(gateCode);
+        // 门点编码不再由界面填写（整改第 8 项）：留空时后台生成内部编码，设备对接仍按编码走
+        String code = gateCode == null || gateCode.isBlank() ? gateRepository.nextCode() : normalizeCode(gateCode);
+        if (code == null || code.isBlank()) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "门点编码生成失败，请重试");
+        }
         if (Gate.CODE_UNASSIGNED.equals(code)) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "「" + Gate.CODE_UNASSIGNED + "」是系统保留编码");
         }

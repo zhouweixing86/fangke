@@ -299,6 +299,9 @@ export const updateEmployee = (id: number, data: Record<string, unknown>) =>
 
 export const stopEmployee = (id: number) => del<void>(`/admin/employee/${id}`)
 
+/** 物理删除（整改第 7 项）：先撤销授权并从设备删名单，再删档案，不可恢复 */
+export const purgeEmployee = (id: number) => del<void>(`/admin/employee/${id}/permanent`)
+
 /** 恢复在职：状态改回在职并把授权/名单重新下发（等价于重新新增一遍） */
 export const enableEmployee = (id: number) => post<EmployeeView>(`/admin/employee/${id}/enable`)
 

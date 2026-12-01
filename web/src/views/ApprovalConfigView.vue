@@ -172,7 +172,7 @@ async function loadReminder() {
 
 function addNode() {
   form.nodes.push({
-    nodeName: `审批节点 ${form.nodes.length + 1}`,
+    nodeName: `审批科室 ${form.nodes.length + 1}`,
     assigneeRole: 'GUARD',
     approveMode: 'ANY',
     allowEditGates: true,
@@ -193,7 +193,7 @@ function move(index: number, delta: number) {
 
 async function saveFlow() {
   if (form.nodes.length === 0) {
-    ElMessage.warning('至少要有一个审批节点')
+    ElMessage.warning('至少要有一个审批科室')
     return
   }
   if (form.nodes.some((n) => !n.nodeName.trim())) {

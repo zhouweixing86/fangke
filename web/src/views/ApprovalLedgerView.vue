@@ -2,8 +2,8 @@
   <div class="page-card">
     <el-alert type="info" :closable="false" show-icon class="tip">
       <template #title>审批台账</template>
-      每一次审批动作都会留痕：谁、在哪个节点、什么时候、通过还是驳回、意见与批准门点。
-      可按时间/结果/审批人筛选，导出的 CSV 可直接归档。
+      每一次审批动作都会留痕：谁、在哪个审批科室、什么时候、通过还是驳回、意见与批准门点。
+      可按时间/结果/分管处领导筛选，导出的 CSV 可直接归档。
     </el-alert>
 
     <div class="toolbar">
@@ -13,7 +13,7 @@
         <el-option label="通过" :value="1" />
         <el-option label="驳回" :value="2" />
       </el-select>
-      <el-input v-model="query.operator" placeholder="审批人" clearable style="width: 150px"
+      <el-input v-model="query.operator" placeholder="分管处领导" clearable style="width: 150px"
         @keyup.enter="search" />
       <el-input v-model="query.keyword" placeholder="单号 / 访客" clearable style="width: 180px"
         @keyup.enter="search" />
@@ -31,10 +31,10 @@
       <el-table-column prop="createdAt" label="审批时间" width="170"  sortable />
       <el-table-column prop="appointmentNo" label="预约单号" width="170"  sortable />
       <el-table-column prop="visitorName" label="访客" width="110"  sortable />
-      <el-table-column label="审批节点" min-width="130">
+      <el-table-column label="审批科室" min-width="130">
         <template #default="{ row }">{{ row.nodeName }}</template>
       </el-table-column>
-      <el-table-column label="审批人" width="130">
+      <el-table-column label="分管处领导" width="150">
         <template #default="{ row }">
           {{ row.operatorName }}
           <el-tag size="small" type="info">{{ row.operatorTypeText }}</el-tag>

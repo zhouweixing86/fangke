@@ -251,6 +251,19 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
         jdbc.update("UPDATE employee SET status = ? WHERE id = ?", status, id);
     }
 
+    /**
+     * 物理删除：档案、人脸照片、以及指向该员工的引用一并清理。
+     *
+     * <p>预约单里的「被访员工」与微信绑定里的员工关联只置空、不删行——历史单据与绑定记录要留着。
+     */
+    @Override
+    public void hardDelete(Long id) {
+        jdbc.update("UPDATE appointment SET visit_employee_id = NULL WHERE visit_employee_id = ?", id);
+        jdbc.update("UPDATE wx_role_binding SET employee_id = NULL WHERE employee_id = ?", id);
+        jdbc.update("DELETE FROM employee_face WHERE employee_id = ?", id);
+        jdbc.update("DELETE FROM employee WHERE id = ?", id);
+    }
+
     @Override
     public void updateFaceStatus(Long id, int faceStatus) {
         jdbc.update("UPDATE employee SET face_status = ? WHERE id = ?", faceStatus, id);

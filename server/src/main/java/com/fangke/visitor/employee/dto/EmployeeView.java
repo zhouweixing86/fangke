@@ -11,7 +11,6 @@ import java.time.format.DateTimeFormatter;
 public record EmployeeView(
         Long id,
         String personNo,
-        String empNo,
         String name,
         Long deptId,
         String deptName,
@@ -34,7 +33,6 @@ public record EmployeeView(
         return new EmployeeView(
                 e.getId(),
                 e.getPersonNo(),
-                e.getEmpNo(),
                 e.getName(),
                 e.getDeptId(),
                 e.getDeptName(),

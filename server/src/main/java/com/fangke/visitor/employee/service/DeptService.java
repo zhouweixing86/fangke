@@ -39,7 +39,11 @@ public class DeptService {
 
     @Transactional
     public long create(String deptCode, String deptName, Long parentId, Integer sortNo) {
-        String code = normalizeCode(deptCode);
+        // 部门编码不再由界面填写（整改第 3 项）：留空时后台生成内部编码，保证唯一键与旧导入模板仍可用
+        String code = deptCode == null || deptCode.isBlank() ? deptRepository.nextCode() : normalizeCode(deptCode);
+        if (code == null || code.isBlank()) {
+            throw new BusinessException(ErrorCode.INTERNAL_ERROR, "部门编码生成失败，请重试");
+        }
         if (deptRepository.existsCode(code, null)) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "部门编码已存在：" + code);
         }
@@ -93,10 +97,10 @@ public class DeptService {
     private String requireName(String deptName) {
         String name = deptName == null ? "" : deptName.trim();
         if (name.isEmpty()) {
-            throw new BusinessException(ErrorCode.PARAM_MISSING, "部门名称不能为空");
+            throw new BusinessException(ErrorCode.PARAM_MISSING, "部门分类不能为空");
         }
         if (name.length() > 64) {
-            throw new BusinessException(ErrorCode.PARAM_TOO_LONG, "部门名称最长 64 字");
+            throw new BusinessException(ErrorCode.PARAM_TOO_LONG, "部门分类最长 64 字");
         }
         return name;
     }

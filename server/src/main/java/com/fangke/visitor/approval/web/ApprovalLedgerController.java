@@ -71,7 +71,7 @@ public class ApprovalLedgerController {
                 "attachment; filename=\"approval-ledger-" + LocalDate.now() + ".csv\"");
         StringBuilder sb = new StringBuilder();
         sb.append('\ufeff');
-        sb.append("审批时间,预约单号,访客,审批节点,审批人,审批来源,审批结果,意见,批准门点\r\n");
+        sb.append("审批时间,预约单号,访客,审批科室,分管处领导,审批来源,审批结果,意见,批准门点\r\n");
         for (AdminQueryRepository.ApprovalRecordRow row : rows) {
             sb.append(csv(DATETIME.format(row.createdAt()))).append(',')
                     .append(csv(row.appointmentNo())).append(',')

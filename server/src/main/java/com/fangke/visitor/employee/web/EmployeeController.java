@@ -94,6 +94,25 @@ public class EmployeeController {
         return ApiResponse.ok();
     }
 
+    /**
+     * 物理删除（整改第 7 项）：先撤销授权、从设备删名单，再删档案。
+     *
+     * <p>与 {@link #stop} 的区别：停用只是状态变更、档案还在；这里是真删，不可恢复。
+     */
+    @DeleteMapping("/{id}/permanent")
+    @AuditLog(module = "EMPLOYEE", action = "DELETE")
+    public ApiResponse<Void> purge(@PathVariable Long id, HttpServletRequest http) {
+        var employee = service.get(id);
+        try {
+            dispatchService.revoke(employee, uid(http));
+        } catch (Exception e) {
+            // 设备不可达时仍然完成删除，由每天的对账兜底
+            log.warn("删除员工前撤销授权失败 id={}：{}", id, e.getMessage());
+        }
+        service.purge(id, uid(http));
+        return ApiResponse.ok();
+    }
+
     /** 恢复在职：状态改回在职，并把授权与名单重新下发一遍（等价于重新新增）。 */
     @PostMapping("/{id}/enable")
     @AuditLog(module = "EMPLOYEE", action = "ENABLE")

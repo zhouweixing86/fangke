@@ -17,6 +17,20 @@ public interface DeptRepository {
 
     Long findIdByCode(String code);
 
+    /** 导入/表单不再填部门编码后，按部门名称（分类）匹配。默认返回空，测试替身可忽略。 */
+    default Long findIdByName(String name) {
+        return null;
+    }
+
+    /**
+     * 部门编码不再由界面填写：新建时用它生成一个内部编码（仍然唯一、仍然可用旧导入模板匹配）。
+     *
+     * <p>默认返回空，测试替身可忽略；生产实现见 JdbcDeptRepository。
+     */
+    default String nextCode() {
+        return null;
+    }
+
     long insert(String code, String name, Long parentId, int sortNo);
 
     void update(Long id, String name, Long parentId, int sortNo);

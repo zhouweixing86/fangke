@@ -61,6 +61,14 @@ public interface EmployeeRepository {
 
     void updateStatus(Long id, int status);
 
+    /**
+     * 物理删除员工档案（整改第 7 项）：同时清掉照片与指向该员工的引用。
+     *
+     * <p>默认空实现，测试替身可忽略；生产实现见 JdbcEmployeeRepository。
+     */
+    default void hardDelete(Long id) {
+    }
+
     void updateFaceStatus(Long id, int faceStatus);
 
     /** 有效期到期前 N 天待复核的员工（JOB-07）。 */
