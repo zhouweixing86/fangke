@@ -43,7 +43,9 @@ public class ApprovalAdminController {
     }
 
     public record NodeRequest(String nodeName, String assigneeRole, String approveMode,
-                              Boolean allowEditGates, List<String> ccRoles) {
+                              Boolean allowEditGates, List<String> ccRoles,
+                              /* 整改第 5 项：1 指定人员 / 2 角色（默认） */
+                              Integer assigneeType, List<Long> userIds) {
     }
 
     public record TemplateRequest(String templateName, Boolean enabled, String remark,
@@ -140,7 +142,8 @@ public class ApprovalAdminController {
         if (request != null && request.nodes() != null) {
             for (NodeRequest node : request.nodes()) {
                 nodes.add(new ApprovalTemplateAdminService.NodeSpec(node.nodeName(), node.assigneeRole(),
-                        node.approveMode(), node.allowEditGates(), node.ccRoles()));
+                        node.approveMode(), node.allowEditGates(), node.ccRoles(),
+                        node.assigneeType(), node.userIds()));
             }
         }
         return new ApprovalTemplateAdminService.TemplateSpec(
@@ -171,6 +174,8 @@ public class ApprovalAdminController {
             item.put("seq", node.seq());
             item.put("nodeName", node.nodeName());
             item.put("assigneeRole", node.assigneeRole());
+            item.put("assigneeType", node.assigneeType());
+            item.put("userIds", node.userIds() == null ? List.of() : node.userIds());
             item.put("approveMode", node.approveMode());
             item.put("approveModeText", node.modeText());
             item.put("allowEditGates", node.allowEditGates());

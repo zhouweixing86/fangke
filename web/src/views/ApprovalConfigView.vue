@@ -27,9 +27,19 @@
             <span class="seq">{{ i + 1 }}</span>
             <el-input v-model="node.nodeName" placeholder="节点名称，如 保安审核" maxlength="64"
               style="width: 200px" />
-            <el-select v-model="node.assigneeRole" placeholder="处理角色" style="width: 190px">
+            <el-radio-group v-model="node.assigneeType" size="small">
+              <el-radio-button :value="2">按角色</el-radio-button>
+              <el-radio-button :value="1">指定人员</el-radio-button>
+            </el-radio-group>
+            <el-select v-if="node.assigneeType !== 1" v-model="node.assigneeRole" placeholder="处理角色"
+              style="width: 190px">
               <el-option v-for="r in roles" :key="r.roleCode" :value="r.roleCode"
                 :label="`${r.roleName}（${r.roleCode}）`" />
+            </el-select>
+            <el-select v-else v-model="node.userIds" multiple clearable filterable
+              placeholder="选择审批人（可多选，任一人通过即办结）" style="width: 260px">
+              <el-option v-for="u in users" :key="u.id" :value="u.id"
+                :label="u.realName || u.username" />
             </el-select>
             <el-tag type="info" size="small" title="一个节点只建一条待办，该角色任意一人处理即办结">
               或签（任一人通过）
@@ -101,6 +111,7 @@ import {
   createApprovalTemplate,
   getApprovalConfig,
   listApprovalTemplates,
+  listAdminUsers,
   listDepts,
   updateApprovalConfig,
   updateApprovalTemplate
@@ -110,11 +121,21 @@ import type { ApprovalNodeView, RoleOption } from '@/api/types'
 const tab = ref('flow')
 const saving = ref(false)
 const roles = ref<RoleOption[]>([])
+const users = ref<{ id: number; realName: string; username: string }[]>([])
 const depts = ref<import('@/api/types').DeptView[]>([])
+
+/** 指定人员节点用：后台账号列表（最多 200，够用） */
+async function loadUsers() {
+  const page = await listAdminUsers({ page: 1, size: 200 })
+  users.value = (page.list || []).map((u) => ({ id: u.id, realName: u.realName, username: u.username }))
+}
 
 interface NodeForm {
   nodeName: string
+  /** 2=按角色（默认） 1=指定人员 */
+  assigneeType: number
   assigneeRole: string
+  userIds: number[]
   approveMode: string
   allowEditGates: boolean
   ccRoles: string[]
@@ -133,8 +154,8 @@ const form = reactive<{
   templateName: '默认审批流程',
   enabled: true,
   remark: '',
-  nodes: [{ nodeName: '管理端审核', assigneeRole: 'GUARD', approveMode: 'ANY',
-    allowEditGates: true, ccRoles: [] }],
+  nodes: [{ nodeName: '管理端审核', assigneeType: 2, assigneeRole: 'GUARD', userIds: [],
+    approveMode: 'ANY', allowEditGates: true, ccRoles: [] }],
   submitCcRoles: [],
   deptId: undefined
 })
@@ -144,7 +165,9 @@ const reminder = reactive({ reminderIntervalMin: 30, reminderMaxPerTask: 3 })
 function toFormNode(node: ApprovalNodeView): NodeForm {
   return {
     nodeName: node.nodeName,
-    assigneeRole: node.assigneeRole,
+    assigneeType: node.assigneeType ?? 2,
+    assigneeRole: node.assigneeRole || 'GUARD',
+    userIds: node.userIds || [],
     approveMode: node.approveMode || 'SINGLE',
     allowEditGates: node.allowEditGates !== false,
     ccRoles: node.ccRoles || []
@@ -169,8 +192,8 @@ async function loadFlow() {
 }
 
 function emptyNodes(): NodeForm[] {
-  return [{ nodeName: '管理端审核', assigneeRole: 'GUARD', approveMode: 'ANY',
-    allowEditGates: true, ccRoles: [] }]
+  return [{ nodeName: '管理端审核', assigneeType: 2, assigneeRole: 'GUARD', userIds: [],
+    approveMode: 'ANY', allowEditGates: true, ccRoles: [] }]
 }
 
 /** 新建：清空表单但不入库，保存时再创建 */
@@ -211,7 +234,9 @@ async function loadReminder() {
 function addNode() {
   form.nodes.push({
     nodeName: `审批科室 ${form.nodes.length + 1}`,
+    assigneeType: 2,
     assigneeRole: 'GUARD',
+    userIds: [],
     approveMode: 'ANY',
     allowEditGates: true,
     ccRoles: []
@@ -238,7 +263,11 @@ async function saveFlow() {
     ElMessage.warning('节点名称不能为空')
     return
   }
-  if (form.nodes.some((n) => !n.assigneeRole)) {
+  if (form.nodes.some((n) => n.assigneeType === 1 && (!n.userIds || n.userIds.length === 0))) {
+    ElMessage.warning('指定人员的节点至少选一个审批人')
+    return
+  }
+  if (form.nodes.some((n) => n.assigneeType !== 1 && !n.assigneeRole)) {
     ElMessage.warning('每个节点都要选择处理角色')
     return
   }
@@ -250,7 +279,9 @@ async function saveFlow() {
     deptId: form.deptId ?? null,
     nodes: form.nodes.map((n) => ({
       nodeName: n.nodeName.trim(),
-      assigneeRole: n.assigneeRole,
+      assigneeType: n.assigneeType,
+      assigneeRole: n.assigneeType === 1 ? null : n.assigneeRole,
+      userIds: n.assigneeType === 1 ? n.userIds : [],
       approveMode: n.approveMode,
       allowEditGates: n.allowEditGates,
       ccRoles: n.ccRoles
@@ -290,7 +321,7 @@ async function saveReminder() {
 
 onMounted(async () => {
   depts.value = await listDepts()
-  await loadRoles()
+  await Promise.all([loadRoles(), loadUsers()])
   await Promise.all([loadFlow(), loadReminder()])
 })
 </script>

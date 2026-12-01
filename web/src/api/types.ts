@@ -139,7 +139,11 @@ export interface ApprovalNodeView {
   id: number
   seq: number
   nodeName: string
+  /** 1=指定人员 2=按角色（默认） */
+  assigneeType?: number
   assigneeRole: string
+  /** 指定人员节点的后台账号 id */
+  userIds?: number[]
   approveMode: string
   approveModeText: string
   allowEditGates: boolean

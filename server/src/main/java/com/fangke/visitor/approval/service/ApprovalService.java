@@ -215,7 +215,8 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
             List<String> ccRoles = template.ccsOfNode(node.id()).stream()
                     .map(ApprovalCc::targetValue).distinct().toList();
             chain.add(new FlowNode(seq++, node.nodeName(), node.assigneeRole(),
-                    node.allowEditGates(), ccRoles));
+                    node.allowEditGates(), ccRoles, node.assigneeType(),
+                    FlowNode.joinIds(node.userIds())));
         }
         return chain;
     }
@@ -227,12 +228,35 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
      * 因此单签/会签的区分已下沉为「用专属角色实现个签」。
      */
     private long createNodeTask(Appointment appointment, Long templateId, FlowNode node) {
+        if (node.personNode()) {
+            // 整改第 5 项：指定人员节点 → 每人一条账号任务，任一人通过即办结
+            return createPersonTasks(appointment, templateId, null, node.seq(), node.nodeName(),
+                    node.assigneeUserIds());
+        }
         return taskRepository.insert(ApprovalTask.roleTask(appointment.getId(), node.seq(),
                 node.assigneeRole(), templateId, null, node.nodeName()));
     }
 
+    /** 指定人员节点建任务；返回第一条任务 id（当前待办指针）。 */
+    private long createPersonTasks(Appointment appointment, Long templateId, Long nodeId, int seq,
+                                   String nodeName, List<Long> userIds) {
+        long first = 0L;
+        for (Long userId : userIds) {
+            long id = taskRepository.insert(ApprovalTask.adminUserTask(appointment.getId(), seq,
+                    userId, null, templateId, nodeId, nodeName));
+            if (first == 0L) {
+                first = id;
+            }
+        }
+        return first;
+    }
+
     /** 历史在途单（V31 之前提交、没有快照）继续按模板建后续任务。 */
     private long createTemplateNodeTask(Appointment appointment, ApprovalTemplate template, ApprovalNode node) {
+        if (node.personNode()) {
+            return createPersonTasks(appointment, template.id(), node.id(), node.seq(),
+                    node.nodeName(), node.userIds() == null ? List.of() : node.userIds());
+        }
         return taskRepository.insert(ApprovalTask.roleTask(appointment.getId(), node.seq(),
                 node.assigneeRole(), template.id(), node.id(), node.nodeName()));
     }

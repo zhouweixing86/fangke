@@ -501,6 +501,26 @@ class ApprovalServiceTest {
     }
 
     @Test
+    @DisplayName("指定人员节点：每个被指定人一条账号任务，任一人通过即办结")
+    void personNodeCreatesAdminUserTasks() {
+        templateRepo.template = new ApprovalTemplate(9L, "人员流程", ApprovalTemplate.SCOPE_GLOBAL,
+                true, null,
+                List.of(new ApprovalNode(1L, 9L, 1, "分管处领导", ApprovalNode.TYPE_PERSON, null,
+                        ApprovalNode.MODE_ANY, true, List.of(101L, 102L))),
+                List.of());
+
+        service.start(appointment);
+
+        assertEquals(2, taskRepo.store.size(), "两个被指定人应各有一条待办");
+        taskRepo.store.values().forEach(t -> {
+            assertEquals(ApprovalTask.TYPE_ADMIN_USER, t.assigneeType());
+            assertEquals(1, t.level());
+        });
+        assertTrue(taskRepo.store.values().stream().anyMatch(t -> t.assigneeId().equals(101L)));
+        assertTrue(taskRepo.store.values().stream().anyMatch(t -> t.assigneeId().equals(102L)));
+    }
+
+    @Test
     @DisplayName("停用审批模板：新预约免审批，直接通过并下发授权")
     void disabledTemplateAutoApproves() {
         templateRepo.template = new ApprovalTemplate(9L, "默认流程", ApprovalTemplate.SCOPE_GLOBAL,

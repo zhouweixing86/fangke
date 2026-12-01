@@ -195,9 +195,23 @@ public class JdbcApprovalTemplateRepository implements ApprovalTemplateRepositor
                                 approve_mode = VALUES(approve_mode),
                                 allow_edit_gates = VALUES(allow_edit_gates)
                             """,
-                    templateId, seq, node.nodeName(), ApprovalNode.TYPE_ROLE, node.assigneeRole(),
+                    templateId, seq, node.nodeName(), node.assigneeType(),
+                    node.personNode() ? null : node.assigneeRole(),
                     ApprovalNode.normalizeMode(node.approveMode()),
                     node.allowEditGates() ? 1 : 0);
+            // 整改第 5 项：人员节点的指定人整体覆盖（删了再加，保证与页面提交一致）
+            Long nodeId = jdbc.queryForObject(
+                    "SELECT id FROM approval_node WHERE template_id = ? AND seq = ?",
+                    Long.class, templateId, seq);
+            if (nodeId != null) {
+                jdbc.update("DELETE FROM approval_node_user WHERE node_id = ?", nodeId);
+                if (node.personNode() && node.userIds() != null) {
+                    for (Long userId : node.userIds()) {
+                        jdbc.update("INSERT IGNORE INTO approval_node_user (node_id, user_id) VALUES (?, ?)",
+                                nodeId, userId);
+                    }
+                }
+            }
             keep.add(seq);
             seq++;
         }
@@ -245,12 +259,26 @@ public class JdbcApprovalTemplateRepository implements ApprovalTemplateRepositor
         jdbc.update("DELETE FROM approval_template WHERE id = ?", id);
     }
 
+    /** 整改第 5 项：把人员节点的指定人带出来（角色节点不需要）。 */
+    private ApprovalNode withUsers(ApprovalNode node) {
+        if (node.assigneeType() != ApprovalNode.TYPE_PERSON || node.id() == null) {
+            return node;
+        }
+        List<Long> userIds = jdbc.query(
+                "SELECT user_id FROM approval_node_user WHERE node_id = ? ORDER BY id",
+                (rs, i) -> rs.getLong(1), node.id());
+        return new ApprovalNode(node.id(), node.templateId(), node.seq(), node.nodeName(),
+                node.assigneeType(), node.assigneeRole(), node.approveMode(),
+                node.allowEditGates(), userIds);
+    }
+
     private ApprovalTemplate loadDetail(ApprovalTemplate base, boolean withChildren) {
         if (!withChildren) {
             return base;
         }
         List<ApprovalNode> nodes = jdbc.query(
-                "SELECT * FROM approval_node WHERE template_id = ? ORDER BY seq", NODE_MAPPER, base.id());
+                "SELECT * FROM approval_node WHERE template_id = ? ORDER BY seq", NODE_MAPPER, base.id())
+                .stream().map(this::withUsers).toList();
         List<ApprovalCc> ccs = jdbc.query(
                 "SELECT * FROM approval_cc WHERE template_id = ? ORDER BY id", CC_MAPPER, base.id());
         return new ApprovalTemplate(base.id(), base.templateName(), base.scope(), base.enabled(),
