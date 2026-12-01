@@ -162,7 +162,15 @@ public class AppVisitorController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest http) {
-        Long visitorId = AppAuthInterceptor.requireVisitor(http);
+        // 整改第 19 项：不再要求先被授予访客身份；员工账号登录也能看自己的申请，
+        // 按登录手机号反查访客档案，还没提交过就是空列表（不再抛 403）
+        Long visitorId = AppAuthInterceptor.isVisitor(http)
+                ? AppAuthInterceptor.subjectId(http)
+                : visitorService.findIdByPhone(AppAuthInterceptor.phone(http));
+        if (visitorId == null) {
+            return ApiResponse.ok(PageResult.of(0, Math.max(page, 1), Math.max(size, 1),
+                    java.util.List.<AppointmentView>of()));
+        }
         return ApiResponse.ok(appointmentService.listByVisitor(visitorId, status, page, size));
     }
 

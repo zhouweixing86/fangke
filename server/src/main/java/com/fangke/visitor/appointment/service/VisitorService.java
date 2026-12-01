@@ -94,6 +94,21 @@ public class VisitorService {
         return visitor;
     }
 
+    /**
+     * 按登录手机号反查访客档案（整改第 19 项）。
+     *
+     * <p>账号默认可申请，「我的预约」不再要求先被授予访客身份：查不到档案说明还没提交过预约，
+     * 返回 null 由调用方给空列表。
+     */
+    public Long findIdByPhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        return repository.findByPhoneHmac(crypto.hmac(phone))
+                .map(Visitor::getId)
+                .orElse(null);
+    }
+
     /** 记录一次到访（首次通行或提交预约时调用）。 */
     @Transactional
     public void touchVisit(Visitor visitor) {

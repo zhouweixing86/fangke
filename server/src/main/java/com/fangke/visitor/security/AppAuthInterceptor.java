@@ -122,6 +122,12 @@ public class AppAuthInterceptor implements HandlerInterceptor {
         return id instanceof Long l ? l : null;
     }
 
+    /** 登录手机号（token 的 sub）：用于按手机号反查访客档案，不再要求先被授予访客身份。 */
+    public static String phone(HttpServletRequest request) {
+        Object phone = request.getAttribute(ATTR_PHONE);
+        return phone instanceof String s ? s : null;
+    }
+
     /** token 里的全部身份（含后台角色编码）。 */
     @SuppressWarnings("unchecked")
     public static List<String> roles(HttpServletRequest request) {
