@@ -26,26 +26,24 @@
         </view>
       </picker>
 
-      <view class="period">
-        <view v-for="p in periods" :key="p.value" class="period-item" @click="form.period = p.value">
-          <view class="radio" :class="{ checked: form.period === p.value }">
-            <text v-if="form.period === p.value" class="tick">✓</text>
+      <view class="row">
+        <text class="label required">开始时间</text>
+        <picker mode="time" :value="form.startTime" @change="onStartTime">
+          <view class="row-value">
+            <text>{{ form.startTime }}</text>
+            <text class="arrow">›</text>
           </view>
-          <text class="period-text">{{ p.label }}</text>
-        </view>
+        </picker>
       </view>
 
       <view class="row">
-        <text class="label">被访人手机</text>
-        <input v-model="form.visitPhone" class="input" type="number" maxlength="11"
-          placeholder="选填，由被访人提供" @blur="lookupHost" />
-      </view>
-
-      <view class="row">
-        <text class="label">被访人</text>
-        <view class="row-value">
-          <text :class="hostName ? 'host' : 'ph'">{{ hostName || '选填，由手机号自动匹配' }}</text>
-        </view>
+        <text class="label required">结束时间</text>
+        <picker mode="time" :value="form.endTime" @change="onEndTime">
+          <view class="row-value">
+            <text>{{ form.endTime }}</text>
+            <text class="arrow">›</text>
+          </view>
+        </picker>
       </view>
 
       <view class="row">
@@ -64,13 +62,8 @@
       </view>
 
       <view class="row">
-        <text class="label required">公司</text>
-        <input v-model="form.company" class="input" placeholder="请填写您的公司" />
-      </view>
-
-      <view class="row">
-        <text class="label">职务</text>
-        <input v-model="form.position" class="input" placeholder="请填写您的职务" />
+        <text class="label">单位/个人</text>
+        <input v-model="form.company" class="input" placeholder="选填，请填写您的单位或个人名称" />
       </view>
 
       <view class="row">
@@ -174,7 +167,7 @@
 <script setup lang="ts">
 import { onShareAppMessage, onShow } from '@dcloudio/uni-app'
 import { computed, reactive, ref } from 'vue'
-import { createAppointment, appDictOptions, listAppGates, lookupEmployee } from '@/api'
+import { createAppointment, appDictOptions, listAppGates } from '@/api'
 import type { GateOption, VisitDictOption } from '@/api/types'
 import { visitorOpenid } from '@/utils/visitor'
 import { alert, showToast } from '@/utils/ui'
@@ -188,29 +181,22 @@ interface Mate {
 const DEFAULT_VISIT_TYPES = ['商务', '施工', '送货']
 const visitTypes = ref<string[]>([...DEFAULT_VISIT_TYPES])
 const typeIndex = ref(0)
-const periods = [
-  { value: 1, label: '全天' },
-  { value: 2, label: '上午' },
-  { value: 3, label: '下午' }
-]
 
 const form = reactive({
   visitorType: DEFAULT_VISIT_TYPES[0],
   date: '',
-  period: 1,
-  visitPhone: '',
+  startTime: '09:00',
+  endTime: '17:00',
   name: '',
   phone: '',
   idCard: '',
   company: '',
-  position: '',
   plateNo: '',
   purpose: '',
   remark: '',
   areaId: undefined as number | undefined
 })
 
-const hostName = ref('')
 const submitting = ref(false)
 const mates = ref<Mate[]>([])
 const mateTotal = ref('')
@@ -247,17 +233,16 @@ function restoreLastForm() {
   const saved = uni.getStorageSync(LAST_FORM_KEY)
   if (!saved || typeof saved !== 'object') return
   const text = (v: unknown) => (typeof v === 'string' ? v : '')
-  form.visitPhone = text(saved.visitPhone)
   form.name = text(saved.name)
   form.phone = text(saved.phone)
   form.idCard = text(saved.idCard)
   form.company = text(saved.company)
-  form.position = text(saved.position)
   form.plateNo = text(saved.plateNo)
   form.purpose = text(saved.purpose)
   form.remark = text(saved.remark)
   if (text(saved.visitorType)) form.visitorType = text(saved.visitorType)
-  if (typeof saved.period === 'number') form.period = saved.period
+  if (text(saved.startTime)) form.startTime = text(saved.startTime)
+  if (text(saved.endTime)) form.endTime = text(saved.endTime)
   if (Array.isArray(saved.mates)) {
     mates.value = saved.mates
       .filter((m: unknown) => !!m && typeof (m as Mate).name === 'string')
@@ -269,13 +254,12 @@ function restoreLastForm() {
 function saveLastForm() {
   uni.setStorageSync(LAST_FORM_KEY, {
     visitorType: form.visitorType,
-    period: form.period,
-    visitPhone: form.visitPhone,
+    startTime: form.startTime,
+    endTime: form.endTime,
     name: form.name,
     phone: form.phone,
     idCard: form.idCard,
     company: form.company,
-    position: form.position,
     plateNo: form.plateNo,
     purpose: form.purpose,
     remark: form.remark,
@@ -314,6 +298,14 @@ function onDate(e: any) {
   form.date = e.detail.value
 }
 
+function onStartTime(e: any) {
+  form.startTime = e.detail.value
+}
+
+function onEndTime(e: any) {
+  form.endTime = e.detail.value
+}
+
 function onGateScope(e: any) {
   gateIndex.value = Number(e.detail.value) || 0
 }
@@ -332,25 +324,7 @@ function toggleGate(id: number) {
   }
 }
 
-/** 被访人手机号 → 自动匹配被访人（失焦即查，避免每次输入都打接口） */
-async function lookupHost() {
-  const phone = form.visitPhone.trim()
-  if (!/^1\d{10}$/.test(phone)) {
-    hostName.value = ''
-    return
-  }
-  try {
-    const result = await lookupEmployee(phone)
-    hostName.value = result.matched
-      ? result.name + (result.deptName ? '（' + result.deptName + '）' : '')
-      : ''
-    if (!result.matched && result.message) {
-      showToast(result.message)
-    }
-  } catch {
-    hostName.value = ''
-  }
-}
+/** 被访人与被访人手机已按整改第 16 项移除：表单不再出现，也不回填 */
 
 function openPrivacy() {
   uni.navigateTo({ url: '/pages/visitor/privacy' })
@@ -363,13 +337,10 @@ function openSafety() {
 async function submit() {
   if (!agreed.value) return showToast('请先阅读并同意《隐私政策》')
   if (!form.date) return showToast('请选择来访日期')
-  // 被访人手机改为选填（C-83：不再由被访人审批）；填了才校验格式
-  if (form.visitPhone && !/^1\d{10}$/.test(form.visitPhone.trim())) {
-    return showToast('被访人手机号格式不正确')
-  }
+  if (!form.startTime || !form.endTime) return showToast('请选择开始时间与结束时间')
+  if (form.endTime <= form.startTime) return showToast('结束时间需晚于开始时间')
   if (!form.name) return showToast('请填写姓名')
   if (!/^1\d{10}$/.test(form.phone.trim())) return showToast('请填写正确的手机号')
-  if (!form.company.trim()) return showToast('请填写公司')
   // 身份证必填：访客只能刷身份证进门（不支持刷脸），没有证件号就到不了闸机
   const idCard = form.idCard.trim().toUpperCase()
   if (!idCard) return showToast('请填写身份证号（到闸机需刷身份证进门）')
@@ -388,17 +359,16 @@ async function submit() {
     // 首次预约要把 openid 带上，后端据此绑定访客档案，否则「我的预约」查不到自己的单
     const openid = await visitorOpenid()
     const result = await createAppointment({
-      visitPhone: form.visitPhone.trim() || undefined,
       visitorType: form.visitorType,
       purpose: form.purpose || undefined,
       remark: form.remark.trim() || undefined,
       areaId: form.areaId,
       plateNo: form.plateNo || undefined,
-      company: form.company.trim(),
-      position: form.position || undefined,
-      period: form.period,
+      company: form.company.trim() || undefined,
       groupCount: mates.value.length > 0 ? mates.value.length + 1 : undefined,
       startDate: form.date,
+      startTime: form.startTime,
+      endTime: form.endTime,
       gateScope: useGates ? 1 : gates.value.length === 1 ? 1 : 2,
       gateId: useGates ? selectedGateIds.value[0] : gates.value[0]?.id,
       gateIds: useGates ? selectedGateIds.value : undefined,
@@ -406,8 +376,7 @@ async function submit() {
         name: form.name.trim(),
         idCard,
         phone: form.phone.trim(),
-        company: form.company.trim(),
-        position: form.position || undefined
+        company: form.company.trim() || undefined
       },
       mates: mates.value.length > 0
         ? mates.value.map((m) => ({
@@ -420,7 +389,12 @@ async function submit() {
     })
     uni.setStorageSync('privacy_agreed', CONSENT_VERSION)
     saveLastForm()
-    await alert('预约单号：' + result.appointmentNo + '\n状态：' + result.statusText, '提交成功')
+    await alert(
+      '预约单号：' + result.appointmentNo + '\n状态：' + result.statusText +
+        '\n\n二维码需审批通过后生效，且仅在 ' + form.date + ' ' + form.startTime +
+        '—' + form.endTime + ' 内有效，时段外刷码不放行。',
+      '提交成功'
+    )
     uni.redirectTo({ url: '/pages/visitor/index' })
   } finally {
     submitting.value = false
@@ -537,44 +511,10 @@ onShow(async () => {
   color: #1f2329;
 }
 
-.period {
-  display: flex;
-  align-items: center;
-  gap: 52rpx;
-  padding: 30rpx 0;
-  border-bottom: 1rpx solid #f0f2f5;
-}
-
-.period-item {
-  display: flex;
-  align-items: center;
-  gap: 14rpx;
-}
-
-.radio {
-  width: 44rpx;
-  height: 44rpx;
-  border-radius: 50%;
-  border: 2rpx solid #cfd4dc;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.radio.checked {
-  background: #1565e8;
-  border-color: #1565e8;
-}
-
 .tick {
   color: #ffffff;
   font-size: 26rpx;
   line-height: 1;
-}
-
-.period-text {
-  font-size: 34rpx;
-  color: #1f2329;
 }
 
 .gate-list {

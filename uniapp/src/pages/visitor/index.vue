@@ -27,11 +27,14 @@
           <text class="name">{{ item.visitorName }}</text>
           <text class="tag" :class="tagClass(item.status)">{{ item.statusText }}</text>
         </view>
-        <view class="line">{{ item.visitDate }} {{ item.periodText || '' }}</view>
+        <view class="line">
+          {{ item.visitDate }}
+          <text v-if="item.startTime">{{ item.startTime.slice(11, 16) }}—{{ item.endTime.slice(11, 16) }}</text>
+          <text v-else>{{ item.periodText || '' }}</text>
+        </view>
         <view class="line muted">{{ item.purpose || '事由未填' }}</view>
         <view class="line muted">
-          <text>被访人 {{ item.visitPhoneMask || '-' }}</text>
-          <text v-if="item.company"> · {{ item.company }}</text>
+          <text>{{ item.company || '个人' }}</text>
         </view>
         <view v-if="item.mateCount" class="line muted">随行 {{ item.mateCount }} 人</view>
         <view class="line muted">单号 {{ item.appointmentNo }}</view>
