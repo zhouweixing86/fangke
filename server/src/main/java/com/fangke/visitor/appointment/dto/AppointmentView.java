@@ -46,7 +46,9 @@ public record AppointmentView(
         boolean qrRequested,
         /** 审批人是否同意二维码开门（同意后访客端才能取码）。 */
         boolean qrApproved,
-        String qrApprovedAt) {
+        String qrApprovedAt,
+        /** 备注（C-131）：进库前填写的补充说明。 */
+        String remark) {
 
     private static final DateTimeFormatter DATETIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd");
@@ -96,6 +98,7 @@ public record AppointmentView(
                 a.getMateCount(),
                 a.isQrRequested(),
                 a.isQrApproved(),
-                a.getQrApprovedAt() == null ? null : DATETIME.format(a.getQrApprovedAt()));
+                a.getQrApprovedAt() == null ? null : DATETIME.format(a.getQrApprovedAt()),
+                a.getRemark());
     }
 }

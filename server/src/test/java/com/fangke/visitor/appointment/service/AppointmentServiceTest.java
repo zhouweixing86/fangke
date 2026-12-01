@@ -230,7 +230,7 @@ class AppointmentServiceTest {
                 VISIT_PHONE, "行政部", visitorType, "技术交流", "",
                 date, LocalTime.of(9, 0), LocalTime.of(11, 0),
                 new AppointmentCreateRequest.VisitorInfo("张三", VISITOR_ID, "13900139000", "某某科技", null),
-                mates, "v1.0", null, null, null, null, null, null, null, null, null);
+                mates, "v1.0", null, null, null, null, null, null, null, null, null, null);
     }
 
     private AppointmentCreateRequest validRequest() {
@@ -263,7 +263,7 @@ class AppointmentServiceTest {
                 VISIT_PHONE, "行政部", "商务", "技术交流", "",
                 LocalDate.now().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0),
                 new AppointmentCreateRequest.VisitorInfo("李四", VISITOR_ID, "13900139001", "某某科技", null),
-                List.of(), "v1.0", null, null, null, null, null, null, null, null, 1L);
+                List.of(), "v1.0", null, null, null, null, null, null, null, null, 1L, null);
 
         AppointmentView view = service.create(withArea, Appointment.SOURCE_SELF, "ip", "ua");
 
@@ -279,11 +279,26 @@ class AppointmentServiceTest {
                 VISIT_PHONE, "行政部", "商务", "技术交流", "",
                 LocalDate.now().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0),
                 new AppointmentCreateRequest.VisitorInfo("李四", VISITOR_ID, "13900139001", "某某科技", null),
-                List.of(), "v1.0", null, null, null, null, null, null, null, null, 99L);
+                List.of(), "v1.0", null, null, null, null, null, null, null, null, 99L, null);
 
         BusinessException e = assertThrows(BusinessException.class,
                 () -> service.create(badArea, Appointment.SOURCE_SELF, "ip", "ua"));
         assertEquals(ErrorCode.PARAM_INVALID.code(), e.getCode());
+    }
+
+    @Test
+    @DisplayName("C-131：备注随预约落库并回显（出入库台账字段）")
+    void createWithRemark() {
+        AppointmentCreateRequest withRemark = new AppointmentCreateRequest(
+                VISIT_PHONE, "行政部", "商务", "技术交流", "",
+                LocalDate.now().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0),
+                new AppointmentCreateRequest.VisitorInfo("李四", VISITOR_ID, "13900139001", "某某科技", null),
+                List.of(), "v1.0", null, null, null, null, null, null, null, null, null, "携带 2 箱样品");
+
+        AppointmentView view = service.create(withRemark, Appointment.SOURCE_SELF, "ip", "ua");
+
+        assertEquals("携带 2 箱样品", view.remark());
+        assertEquals("携带 2 箱样品", appointmentRepo.store.values().iterator().next().getRemark());
     }
 
     @Test
@@ -295,7 +310,7 @@ class AppointmentServiceTest {
                 VISIT_PHONE, "行政部", "参观", "技术交流", "",
                 LocalDate.now(), LocalTime.of(9, 0), LocalTime.of(11, 0),
                 new AppointmentCreateRequest.VisitorInfo("赵六", VISITOR_ID, "13900139003", "某某科技", null),
-                List.of(), "v1.0", null, null, null, null, null, null, null, null, null);
+                List.of(), "v1.0", null, null, null, null, null, null, null, null, null, null);
         AppointmentView view = service.create(custom, Appointment.SOURCE_SELF, "ip", "ua");
         assertEquals("参观", view.visitorType());
 
@@ -314,7 +329,7 @@ class AppointmentServiceTest {
                 null, "行政部", "商务", "技术交流", "",
                 LocalDate.now().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0),
                 new AppointmentCreateRequest.VisitorInfo("王五", VISITOR_ID, "13900139002", "某某科技", null),
-                List.of(), "v1.0", null, null, null, null, null, null, null, null, null);
+                List.of(), "v1.0", null, null, null, null, null, null, null, null, null, null);
 
         AppointmentView view = service.create(noHost, Appointment.SOURCE_SELF, "ip", "ua");
 
@@ -366,7 +381,7 @@ class AppointmentServiceTest {
                 VISIT_PHONE, null, "商务", null, null,
                 LocalDate.now().plusDays(1), LocalTime.of(11, 0), LocalTime.of(9, 0),
                 new AppointmentCreateRequest.VisitorInfo("张三", VISITOR_ID, null, null, null),
-                List.of(), "v1.0", null, null, null, null, null, null, null, null, null);
+                List.of(), "v1.0", null, null, null, null, null, null, null, null, null, null);
         BusinessException e = assertThrows(BusinessException.class,
                 () -> service.create(bad, Appointment.SOURCE_SELF, "ip", "ua"));
         assertEquals(ErrorCode.PARAM_INVALID.code(), e.getCode());
@@ -447,7 +462,7 @@ class AppointmentServiceTest {
                 VISIT_PHONE, null, "施工", null, null,
                 null, null, null,
                 new AppointmentCreateRequest.VisitorInfo("王五", VISITOR_ID, null, null, null),
-                List.of(), "v1.0", null, null, null, null, null, null, null, null, null);
+                List.of(), "v1.0", null, null, null, null, null, null, null, null, null, null);
 
         AppointmentView view = service.createOnsite(noTime, "ip", "ua");
 

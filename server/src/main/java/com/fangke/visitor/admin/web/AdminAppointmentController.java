@@ -143,6 +143,10 @@ public class AdminAppointmentController {
         view.put("purpose", row.purpose() == null ? "" : row.purpose());
         view.put("areaId", row.areaId());
         view.put("areaName", row.areaName() == null ? "" : row.areaName());
+        // C-131：出入库台账字段（单位 / 手机号 / 备注）
+        view.put("company", row.company() == null ? "" : row.company());
+        view.put("visitorPhoneMask", row.visitorPhoneMask() == null ? "" : row.visitorPhoneMask());
+        view.put("remark", row.remark() == null ? "" : row.remark());
         view.put("startTime", DATETIME.format(row.startTime()));
         view.put("endTime", DATETIME.format(row.endTime()));
         view.put("status", row.status());

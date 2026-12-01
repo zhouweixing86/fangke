@@ -56,6 +56,8 @@ public class Appointment {
     private int period = PERIOD_ALL_DAY;
     private String plateNo;
     private String department;
+    /** 备注（C-131）：访客进库前填写的补充说明，进出入库台账 */
+    private String remark;
     /** 预约门点（主门点）；null 表示沿用 fangke.gate.default-id（兼容历史单据与单门部署）。 */
     private Long gateId;
     /** 访客申请口径：1 指定门点 2 全部门点（C-64）。 */
@@ -227,6 +229,14 @@ public class Appointment {
 
     public void setDepartment(String department) {
         this.department = department;
+    }
+
+    public String getRemark() {
+        return remark;
+    }
+
+    public void setRemark(String remark) {
+        this.remark = remark;
     }
 
     public Long getGateId() {

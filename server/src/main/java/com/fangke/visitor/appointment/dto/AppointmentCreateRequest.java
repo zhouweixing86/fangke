@@ -39,7 +39,9 @@ public record AppointmentCreateRequest(
         Integer groupCount,
         String wxOpenid,
         /** 来访区域（visit_dict AREA，C-75）；不传表示未指定。*/
-        Long areaId) {
+        Long areaId,
+        /** 备注（C-131）：进库前填写的补充说明，进出出入库台账；不传表示没填。 */
+        String remark) {
 
     public record VisitorInfo(String name, String idCard, String phone, String company, String position) {
     }

@@ -67,6 +67,8 @@ export interface AppointmentView {
   visitorIdCardMask: string
   visitorType: string
   purpose: string
+  /** 备注（C-131 出入库台账字段） */
+  remark?: string | null
   /** 来访区域（C-75） */
   areaId?: number | null
   areaName?: string

@@ -132,6 +132,7 @@ public class AppointmentService {
         appointment.setPeriod(v.period);
         appointment.setPlateNo(v.plateNo);
         appointment.setDepartment(trimToNull(request.department()));
+        appointment.setRemark(trimToNull(request.remark()));
         // 门点：支持多选或「全部门点」（C-64）；「全部」在这里展开成当时的启用门点
         AppointmentGateService.AppliedSelection applied = appointmentGateService.resolveApplication(
                 request.gateId(), request.gateIds(), request.gateScope());
@@ -201,7 +202,7 @@ public class AppointmentService {
                 request.visitor(), request.mates(), request.consentVersion(),
                 request.gateId(), request.gateScope(), request.gateIds(),
                 request.company(), request.position(), request.period(), request.groupCount(),
-                request.wxOpenid(), request.areaId());
+                request.wxOpenid(), request.areaId(), request.remark());
         return doCreate(normalized, Appointment.SOURCE_ONSITE, null, ip, ua);
     }
 
@@ -284,6 +285,10 @@ public class AppointmentService {
         String purpose = request.purpose();
         if (purpose != null && purpose.length() > 100) {
             throw new BusinessException(ErrorCode.PARAM_TOO_LONG, "来访事由最多 100 字");
+        }
+        // C-131：备注随登记一起进台账，长度与前端输入上限保持一致
+        if (request.remark() != null && request.remark().length() > 200) {
+            throw new BusinessException(ErrorCode.PARAM_TOO_LONG, "备注最多 200 字");
         }
         String plateNo = request.plateNo();
         if (plateNo != null && plateNo.length() > 16) {

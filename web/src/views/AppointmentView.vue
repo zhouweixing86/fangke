@@ -21,6 +21,7 @@
       <el-table-column prop="idCardMask" label="证件号" width="180"  sortable />
       <el-table-column prop="visitorType" label="类型" width="80"  sortable />
       <el-table-column prop="purpose" label="事由" min-width="130"  sortable />
+      <el-table-column prop="remark" label="备注" min-width="120"  sortable />
       <el-table-column label="区域" width="120">
         <template #default="{ row }">{{ row.areaName || '-' }}</template>
       </el-table-column>
@@ -60,7 +61,10 @@
         <el-descriptions-item label="预约单号">{{ detail?.appointmentNo }}</el-descriptions-item>
         <el-descriptions-item label="访客">{{ detail?.visitorName }}（{{ detail?.visitorType }}）</el-descriptions-item>
         <el-descriptions-item label="证件号">{{ detail?.idCardMask }}</el-descriptions-item>
+        <el-descriptions-item label="单位">{{ detail?.company || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="手机号">{{ detail?.visitorPhoneMask || '-' }}</el-descriptions-item>
         <el-descriptions-item label="事由">{{ detail?.purpose || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="备注">{{ detail?.remark || '-' }}</el-descriptions-item>
         <el-descriptions-item label="来访区域">{{ detail?.areaName || '-' }}</el-descriptions-item>
         <el-descriptions-item label="到访时间">{{ detail?.startTime }} ~ {{ detail?.endTime }}</el-descriptions-item>
         <el-descriptions-item label="状态">

@@ -187,6 +187,12 @@ export interface AppointmentRow {
   /** 来访区域（visit_dict AREA，C-75）；历史单据为空 */
   areaId: number | null
   areaName: string
+  /** 单位（C-131 出入库台账字段） */
+  company?: string
+  /** 访客手机号（脱敏） */
+  visitorPhoneMask?: string
+  /** 备注（C-131 出入库台账字段） */
+  remark?: string
   startTime: string
   endTime: string
   status: number

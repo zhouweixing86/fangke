@@ -17,6 +17,7 @@ public class JdbcAdminQueryRepository implements AdminQueryRepository {
     private static final String APPOINTMENT_SELECT = """
             SELECT a.id, a.appointment_no, v.name AS visitor_name, v.id_card_mask, a.visitor_type, a.purpose,
                    a.area_id, ad.name AS area_name,
+                   a.company, a.remark, v.phone_mask AS visitor_phone_mask,
                    a.start_time, a.end_time, a.status, a.source, a.reject_reason, a.gate_id, a.gate_scope,
                    a.created_at,
                    (SELECT g.status FROM access_grant g WHERE g.appointment_id = a.id
@@ -57,7 +58,10 @@ public class JdbcAdminQueryRepository implements AdminQueryRepository {
                 rs.getString("applied_gates"),
                 rs.getString("approved_gates"),
                 grantStatus,
-                rs.getTimestamp("created_at") == null ? null : rs.getTimestamp("created_at").toLocalDateTime());
+                rs.getTimestamp("created_at") == null ? null : rs.getTimestamp("created_at").toLocalDateTime(),
+                rs.getString("company"),
+                rs.getString("visitor_phone_mask"),
+                rs.getString("remark"));
     };
 
     private final JdbcTemplate jdbc;

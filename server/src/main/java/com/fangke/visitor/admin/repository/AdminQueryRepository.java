@@ -15,7 +15,13 @@ public interface AdminQueryRepository {
                           LocalDateTime startTime, LocalDateTime endTime,
                           int status, int source, String rejectReason, Long gateId, int gateScope,
                           String appliedGates, String approvedGates, Integer grantStatus,
-                          LocalDateTime createdAt) {
+                              LocalDateTime createdAt,
+                              /** 单位（C-131 台账字段）。 */
+                              String company,
+                              /** 访客手机号（脱敏）。 */
+                              String visitorPhoneMask,
+                              /** 备注（C-131 台账字段）。 */
+                              String remark) {
     }
 
     record EventRow(Long id, String eventUuid, String deviceSn, int direction, LocalDateTime eventTime,

@@ -116,6 +116,13 @@
         <textarea v-model="form.purpose" class="textarea" maxlength="50" placeholder="请输入具体事由" />
         <text class="counter">{{ form.purpose.length }} / 50</text>
       </view>
+
+      <!-- 备注（C-131）：出入库台账字段，选填 -->
+      <view class="purpose">
+        <text class="label">备注</text>
+        <textarea v-model="form.remark" class="textarea" maxlength="100" placeholder="选填，如携带物资、需协助事项等" />
+        <text class="counter">{{ form.remark.length }} / 100</text>
+      </view>
     </view>
 
     <!-- 随行人员：选人数后展开多行，只填姓名 + 手机号（跟着主访客一起进，不单独下发） -->
@@ -199,6 +206,7 @@ const form = reactive({
   position: '',
   plateNo: '',
   purpose: '',
+  remark: '',
   areaId: undefined as number | undefined
 })
 
@@ -231,6 +239,52 @@ const maxDate = future.getFullYear() + '-' + pad(future.getMonth() + 1) + '-' + 
 
 /** 来访日期默认今天（C-130）：进页面就是当天，访客不用每次都点日期 */
 form.date = minDate
+
+/* 上次填写的内容回填（C-131）：除日期外全部带出，省得每次重新输入 */
+const LAST_FORM_KEY = 'last_apply_form'
+
+function restoreLastForm() {
+  const saved = uni.getStorageSync(LAST_FORM_KEY)
+  if (!saved || typeof saved !== 'object') return
+  const text = (v: unknown) => (typeof v === 'string' ? v : '')
+  form.visitPhone = text(saved.visitPhone)
+  form.name = text(saved.name)
+  form.phone = text(saved.phone)
+  form.idCard = text(saved.idCard)
+  form.company = text(saved.company)
+  form.position = text(saved.position)
+  form.plateNo = text(saved.plateNo)
+  form.purpose = text(saved.purpose)
+  form.remark = text(saved.remark)
+  if (text(saved.visitorType)) form.visitorType = text(saved.visitorType)
+  if (typeof saved.period === 'number') form.period = saved.period
+  if (Array.isArray(saved.mates)) {
+    mates.value = saved.mates
+      .filter((m: unknown) => !!m && typeof (m as Mate).name === 'string')
+      .map((m: Mate) => ({ name: m.name, phone: typeof m.phone === 'string' ? m.phone : '' }))
+    mateTotal.value = mates.value.length ? String(mates.value.length) : ''
+  }
+}
+
+function saveLastForm() {
+  uni.setStorageSync(LAST_FORM_KEY, {
+    visitorType: form.visitorType,
+    period: form.period,
+    visitPhone: form.visitPhone,
+    name: form.name,
+    phone: form.phone,
+    idCard: form.idCard,
+    company: form.company,
+    position: form.position,
+    plateNo: form.plateNo,
+    purpose: form.purpose,
+    remark: form.remark,
+    areaId: form.areaId,
+    mates: mates.value.map((m) => ({ name: m.name, phone: m.phone }))
+  })
+}
+
+restoreLastForm()
 
 /** 随行人数 → 自动补齐/裁剪行 */
 function syncMates() {
@@ -337,6 +391,7 @@ async function submit() {
       visitPhone: form.visitPhone.trim() || undefined,
       visitorType: form.visitorType,
       purpose: form.purpose || undefined,
+      remark: form.remark.trim() || undefined,
       areaId: form.areaId,
       plateNo: form.plateNo || undefined,
       company: form.company.trim(),
@@ -364,6 +419,7 @@ async function submit() {
       consentVersion: CONSENT_VERSION
     })
     uni.setStorageSync('privacy_agreed', CONSENT_VERSION)
+    saveLastForm()
     await alert('预约单号：' + result.appointmentNo + '\n状态：' + result.statusText, '提交成功')
     uni.redirectTo({ url: '/pages/visitor/index' })
   } finally {
@@ -390,6 +446,12 @@ onShow(async () => {
     const dict = await appDictOptions()
     applyVisitTypes((dict.VISITOR_TYPE ?? []).map((t) => t.name))
     areas.value = dict.AREA ?? []
+    // 回填上次选的区域：按 id 找回下标，区域被停用/删除时清空，避免提交非法值
+    if (form.areaId) {
+      const index = areas.value.findIndex((a) => a.id === form.areaId)
+      areaIndex.value = index
+      if (index < 0) form.areaId = undefined
+    }
   } catch {
     // 字典拉不到就用默认的来访类型 / 不显示区域控件（后端 areaId 可选，不阻塞提交）
   }
