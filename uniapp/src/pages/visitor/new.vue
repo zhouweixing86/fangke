@@ -46,6 +46,18 @@
         </picker>
       </view>
 
+      <!-- 跨天预约（整改 L13）：结束日期与来访日期不同时才需要改 -->
+      <view class="row">
+        <text class="label">结束日期</text>
+        <picker mode="date" :value="form.endDate || form.date" :start="form.date" :end="maxDate"
+          @change="onEndDate">
+          <view class="row-value">
+            <text>{{ form.endDate || form.date }}</text>
+            <text class="arrow">›</text>
+          </view>
+        </picker>
+      </view>
+
       <view class="row">
         <text class="label required">姓名</text>
         <input v-model="form.name" class="input" placeholder="请填写您的姓名" />
@@ -187,6 +199,7 @@ const form = reactive({
   date: '',
   startTime: '09:00',
   endTime: '17:00',
+  endDate: '',
   name: '',
   phone: '',
   idCard: '',
@@ -243,6 +256,7 @@ function restoreLastForm() {
   if (text(saved.visitorType)) form.visitorType = text(saved.visitorType)
   if (text(saved.startTime)) form.startTime = text(saved.startTime)
   if (text(saved.endTime)) form.endTime = text(saved.endTime)
+  if (text(saved.endDate)) form.endDate = text(saved.endDate)
   if (Array.isArray(saved.mates)) {
     mates.value = saved.mates
       .filter((m: unknown) => !!m && typeof (m as Mate).name === 'string')
@@ -256,6 +270,7 @@ function saveLastForm() {
     visitorType: form.visitorType,
     startTime: form.startTime,
     endTime: form.endTime,
+    endDate: form.endDate,
     name: form.name,
     phone: form.phone,
     idCard: form.idCard,
@@ -306,6 +321,10 @@ function onEndTime(e: any) {
   form.endTime = e.detail.value
 }
 
+function onEndDate(e: any) {
+  form.endDate = e.detail.value
+}
+
 function onGateScope(e: any) {
   gateIndex.value = Number(e.detail.value) || 0
 }
@@ -338,7 +357,12 @@ async function submit() {
   if (!agreed.value) return showToast('请先阅读并同意《隐私政策》')
   if (!form.date) return showToast('请选择来访日期')
   if (!form.startTime || !form.endTime) return showToast('请选择开始时间与结束时间')
-  if (form.endTime <= form.startTime) return showToast('结束时间需晚于开始时间')
+  // 跨天预约：只有结束日期与来访日期同一天时，才要求结束时间晚于开始时间
+  const endDate = form.endDate || form.date
+  if (endDate < form.date) return showToast('结束日期不能早于来访日期')
+  if (endDate === form.date && form.endTime <= form.startTime) {
+    return showToast('结束时间需晚于开始时间')
+  }
   if (!form.name) return showToast('请填写姓名')
   if (!/^1\d{10}$/.test(form.phone.trim())) return showToast('请填写正确的手机号')
   // 身份证必填：访客只能刷身份证进门（不支持刷脸），没有证件号就到不了闸机
@@ -369,6 +393,7 @@ async function submit() {
       startDate: form.date,
       startTime: form.startTime,
       endTime: form.endTime,
+      endDate: form.endDate || undefined,
       gateScope: useGates ? 1 : gates.value.length === 1 ? 1 : 2,
       gateId: useGates ? selectedGateIds.value[0] : gates.value[0]?.id,
       gateIds: useGates ? selectedGateIds.value : undefined,

@@ -97,7 +97,7 @@ public class AppointmentService {
                                      String ip, String ua) {
         Validated v = validate(request, source);
         LocalDateTime start = LocalDateTime.of(v.date, v.startTime);
-        LocalDateTime end = LocalDateTime.of(v.date, v.endTime);
+        LocalDateTime end = LocalDateTime.of(v.endDate, v.endTime);
 
         Visitor visitor = visitorService.resolveOrCreate(v.visitorName, v.visitorIdCard, v.visitorPhone,
                 request.visitor().company());
@@ -257,7 +257,7 @@ public class AppointmentService {
                              String purpose, String company, String position, int period, String plateNo,
                              LocalDate date, LocalTime startTime,
                              LocalTime endTime, List<AppointmentCreateRequest.MateInfo> mates,
-                             String consentVersion, Long areaId) {
+                             String consentVersion, Long areaId, LocalDate endDate) {
     }
 
     private Validated validate(AppointmentCreateRequest request, int source) {
@@ -340,9 +340,17 @@ public class AppointmentService {
             throw new BusinessException(ErrorCode.INVITE_LIMIT_EXCEEDED,
                     "代邀有效期最长 " + INVITE_MAX_DAYS + " 天");
         }
-        if (!endTime.isAfter(startTime)) {
+        // 跨天预约（整改 L13）：结束日期不传＝同一天；同一天时结束时间必须晚于开始时间
+        LocalDate endDate = request.endDate() == null ? date : request.endDate();
+        if (endDate.isBefore(date)) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "结束日期不能早于开始日期");
+        }
+        if (endDate.isAfter(today.plusDays(MAX_ADVANCE_DAYS))) {
             throw new BusinessException(ErrorCode.PARAM_INVALID,
-                    "结束时间必须晚于开始时间（暂不支持跨天预约）");
+                    "结束日期最多提前 " + MAX_ADVANCE_DAYS + " 天");
+        }
+        if (endDate.equals(date) && !endTime.isAfter(startTime)) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "结束时间必须晚于开始时间");
         }
 
         // 同行人统一「随行一次放行」：只登记姓名 + 手机号，跟主访客一起进门，不单独下发名单
@@ -390,7 +398,7 @@ public class AppointmentService {
         }
         return new Validated(name, idCard, visitorPhone, visitPhone, visitEmployeeId, visitorType,
                 trimToNull(purpose), company, position, period, trimToNull(plateNo), date,
-                startTime, endTime, normalizedMates, consentVersion, areaId);
+                startTime, endTime, normalizedMates, consentVersion, areaId, endDate);
     }
 
     private AppointmentView toView(Appointment a, Visitor visitor) {
