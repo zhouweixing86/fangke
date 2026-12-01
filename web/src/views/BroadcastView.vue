@@ -14,7 +14,10 @@
       <el-button :icon="Refresh" :loading="loading" @click="loadAll">刷新</el-button>
     </div>
 
-    <el-alert v-if="status && !status.envEnabled" type="warning" :closable="false" show-icon
+    <el-alert v-if="status && !status.active && status.envEnabled && status.configured" type="info" :closable="false"
+      show-icon style="margin-bottom: 12px"
+      title="语音播报已在后台关闭（sys_config broadcast.enabled=false）：人员/车辆通行不再播报" />
+    <el-alert v-else-if="status && !status.envEnabled" type="warning" :closable="false" show-icon
       title="服务器 .env 里没开 BROADCAST_ENABLED：打开并配置 BROADCAST_BASE_URL / USERNAME / PASSWORD / DEVICE_IDS 后重启服务" />
     <el-alert v-else-if="status && !status.configured" type="warning" :closable="false" show-icon
       title="广播系统未配置完整：地址 / 帐号 / 口令 / 播报终端需写在服务器 .env（口令不进数据库）" />

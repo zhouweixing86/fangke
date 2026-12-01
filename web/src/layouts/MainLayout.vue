@@ -157,8 +157,8 @@ const menuTree: MenuNode[] = [
       { path: '/depts', title: '部门管理', icon: 'OfficeBuilding', perm: 'dept:read' },
       { path: '/gates', title: '门点管理', icon: 'Place', perm: 'gate:read' },
       { path: '/devices', title: '设备管理', icon: 'Cpu', perm: 'device:read' },
-      { path: '/vehicle-mqtt', title: '车闸对接', icon: 'Connection', perm: 'device:read' },
-      { path: '/broadcast', title: '语音播报', icon: 'Microphone', perm: 'device:read' }
+      { path: '/vehicle-mqtt', title: '车闸对接', icon: 'Connection', perm: 'device:read' }
+      // 语音播报（/broadcast）暂时关闭：后台 sys_config broadcast.enabled=false，菜单先隐藏
     ]
   },
   {
