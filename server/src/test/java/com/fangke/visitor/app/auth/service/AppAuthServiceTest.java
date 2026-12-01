@@ -51,7 +51,9 @@ class AppAuthServiceTest {
         com.fangke.visitor.wxbind.repository.WxBindingRepository wxBindingRepo =
                 mock(com.fangke.visitor.wxbind.repository.WxBindingRepository.class);
         when(wxBindingRepo.findByPhoneHmac(anyString())).thenReturn(Optional.empty());
-        service = new AppAuthService(employeeRepo, visitorRepo, wxBindingRepo, crypto,
+        com.fangke.visitor.wxbind.repository.DeptQrRepository deptQrRepo =
+                mock(com.fangke.visitor.wxbind.repository.DeptQrRepository.class);
+        service = new AppAuthService(employeeRepo, visitorRepo, wxBindingRepo, deptQrRepo, crypto,
                 new JwtService(props), props);
     }
 

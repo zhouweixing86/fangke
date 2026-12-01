@@ -69,6 +69,7 @@ public class AppAuthService {
     private final EmployeeRepository employeeRepository;
     private final VisitorRepository visitorRepository;
     private final WxBindingRepository wxBindingRepository;
+    private final com.fangke.visitor.wxbind.repository.DeptQrRepository deptQrRepository;
     private final CryptoService crypto;
     private final JwtService jwtService;
     private final AppProperties props;
@@ -77,12 +78,14 @@ public class AppAuthService {
     public AppAuthService(EmployeeRepository employeeRepository,
                           VisitorRepository visitorRepository,
                           WxBindingRepository wxBindingRepository,
+                          com.fangke.visitor.wxbind.repository.DeptQrRepository deptQrRepository,
                           CryptoService crypto,
                           JwtService jwtService,
                           AppProperties props) {
         this.employeeRepository = employeeRepository;
         this.visitorRepository = visitorRepository;
         this.wxBindingRepository = wxBindingRepository;
+        this.deptQrRepository = deptQrRepository;
         this.crypto = crypto;
         this.jwtService = jwtService;
         this.props = props;
@@ -167,7 +170,10 @@ public class AppAuthService {
         List<String> roles = new java.util.ArrayList<>();
         roles.add(role);
         var binding = wxBindingRepository.findByPhoneHmac(phoneHmac);
-        if (binding.isPresent() && !binding.get().roleCodes().isEmpty()) {
+        // 整改第 11 项：绑定了部门二维码的人同样是审批人，不再只认角色码
+        boolean deptBound = binding.isPresent()
+                && !deptQrRepository.findDeptIdsByBinding(binding.get().id()).isEmpty();
+        if (binding.isPresent() && (!binding.get().roleCodes().isEmpty() || deptBound)) {
             roles.add(ROLE_APPROVER);
             roles.addAll(binding.get().roleCodes());
         }
@@ -196,7 +202,10 @@ public class AppAuthService {
         var binding = wxBindingRepository.findByOpenid(openid).orElse(null);
         var visitor = visitorRepository.findByWxOpenid(openid);
         List<String> roleCodes = binding == null ? List.of() : binding.roleCodes();
-        boolean approver = !roleCodes.isEmpty();
+        // 整改第 11 项：扫部门二维码绑定的人也要能进「我的审批」
+        boolean deptBound = binding != null
+                && !deptQrRepository.findDeptIdsByBinding(binding.id()).isEmpty();
+        boolean approver = !roleCodes.isEmpty() || deptBound;
 
         String role;
         Long subjectId;

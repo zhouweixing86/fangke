@@ -76,6 +76,14 @@ export const bindPreview = (token: string) =>
 export const bindRole = (payload: Record<string, unknown>) =>
   post<BindResult>('/app/bind', payload)
 
+/* 部门二维码（整改第 11 项）：扫部门码绑定「该部门审批身份」 */
+
+export const bindDeptPreview = (token: string) =>
+  get<{ deptName: string; bindCount: number }>('/app/bind/dept/preview', { token })
+
+export const bindDept = (payload: Record<string, unknown>) =>
+  post<{ deptName: string; deptIds: number[]; login: BindResult['login'] }>('/app/bind/dept', payload)
+
 export const myApprovalCount = () => get<{ pending: number }>('/app/approval/count')
 
 export const myApprovalTodo = (params: Record<string, unknown>) =>

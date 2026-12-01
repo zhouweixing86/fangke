@@ -1,8 +1,13 @@
 package com.fangke.visitor.wxbind.service;
 
+import com.fangke.visitor.app.auth.service.AppAuthService;
 import com.fangke.visitor.common.BusinessException;
 import com.fangke.visitor.common.ErrorCode;
+import com.fangke.visitor.employee.repository.EmployeeRepository;
+import com.fangke.visitor.employee.service.EmployeeValidator;
+import com.fangke.visitor.security.CryptoService;
 import com.fangke.visitor.wxbind.repository.DeptQrRepository;
+import com.fangke.visitor.wxbind.repository.WxBindingRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -22,9 +27,23 @@ public class DeptQrService {
     private static final Logger log = LoggerFactory.getLogger(DeptQrService.class);
 
     private final DeptQrRepository repository;
+    private final WxBindingRepository wxBindingRepository;
+    private final EmployeeRepository employeeRepository;
+    private final CryptoService crypto;
+    private final AppAuthService appAuthService;
 
-    public DeptQrService(DeptQrRepository repository) {
+    public DeptQrService(DeptQrRepository repository, WxBindingRepository wxBindingRepository,
+                         EmployeeRepository employeeRepository, CryptoService crypto,
+                         AppAuthService appAuthService) {
         this.repository = repository;
+        this.wxBindingRepository = wxBindingRepository;
+        this.employeeRepository = employeeRepository;
+        this.crypto = crypto;
+        this.appAuthService = appAuthService;
+    }
+
+    /** 扫码绑定结果：直接返回新 token，扫码人无需再登录一次。 */
+    public record DeptBindResult(String deptName, List<Long> deptIds, AppAuthService.WxLoginResult login) {
     }
 
     public List<DeptQrRepository.DeptQrRow> list() {
@@ -52,5 +71,33 @@ public class DeptQrService {
                 .filter(row -> row.token() != null)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID,
                         "二维码无效或已重置，请向部门负责人索取最新的部门二维码"));
+    }
+
+    /**
+     * 扫码绑定部门身份：登记姓名 + 手机号，写 wx_binding 与 wx_binding_dept。
+     *
+     * <p>姓名即审批单上「分管处领导」显示的名字（甲方 L9：显示扫码人自己填的名字）；
+     * 一人可以扫多个部门的码，审批时按申请单所属部门自动确定身份（甲方 L4/L7）。
+     */
+    @Transactional
+    public DeptBindResult bind(String token, String wxCode, String name, String phone) {
+        DeptQrRepository.DeptQrRow qr = requireByToken(EmployeeValidator.requireText(token, "二维码令牌"));
+        String userName = EmployeeValidator.requireText(name, "姓名");
+        String normalized = EmployeeValidator.validatePhone(EmployeeValidator.requireText(phone, "手机号"));
+        if (normalized == null) {
+            throw new BusinessException(ErrorCode.PHONE_INVALID, "手机号格式不正确");
+        }
+        String openid = appAuthService.resolveOpenid(wxCode);
+        String phoneHmac = crypto.hmac(normalized);
+        Long employeeId = employeeRepository.findByPhoneHmacAnyStatus(phoneHmac)
+                .map(e -> e.getId()).orElse(null);
+
+        long bindingId = wxBindingRepository.upsertBinding(openid, userName, crypto.encrypt(normalized),
+                CryptoService.maskPhone(normalized), phoneHmac, employeeId);
+        repository.bindDept(bindingId, qr.deptId(), qr.deptName(), userName, qr.qrId());
+        List<Long> deptIds = repository.findDeptIdsByBinding(bindingId);
+        log.info("微信部门绑定 openid={} 姓名={} 部门={} 已绑部门={} 员工={}",
+                openid, userName, qr.deptName(), deptIds, employeeId);
+        return new DeptBindResult(qr.deptName(), deptIds, appAuthService.loginByOpenid(openid));
     }
 }

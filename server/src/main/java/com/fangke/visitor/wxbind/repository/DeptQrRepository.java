@@ -21,7 +21,7 @@ public class DeptQrRepository {
      * @param bindCount 已绑定人数：为 0 时该部门区域的申请无人可批，管理端要能看见
      */
     public record DeptQrRow(Long deptId, String deptName, String token, Integer status,
-                            LocalDateTime createdAt, long bindCount) {
+                            LocalDateTime createdAt, long bindCount, Long qrId) {
     }
 
     private static final RowMapper<DeptQrRow> MAPPER = (rs, i) -> new DeptQrRow(
@@ -30,10 +30,11 @@ public class DeptQrRepository {
             rs.getString("token"),
             rs.getObject("status") == null ? null : rs.getInt("status"),
             rs.getTimestamp("created_at") == null ? null : rs.getTimestamp("created_at").toLocalDateTime(),
-            rs.getLong("bind_count"));
+            rs.getLong("bind_count"),
+            rs.getObject("qr_id") == null ? null : rs.getLong("qr_id"));
 
     private static final String SELECT = """
-            SELECT d.id AS dept_id, d.dept_name, q.token, q.status, q.created_at,
+            SELECT d.id AS dept_id, d.dept_name, q.token, q.status, q.created_at, q.id AS qr_id,
                    (SELECT COUNT(DISTINCT b.binding_id) FROM wx_binding_dept b WHERE b.dept_id = d.id)
                        AS bind_count
             FROM dept d
@@ -76,5 +77,21 @@ public class DeptQrRepository {
     public List<Long> findDeptIdsByBinding(Long bindingId) {
         return jdbc.query("SELECT dept_id FROM wx_binding_dept WHERE binding_id = ? ORDER BY id",
                 (rs, i) -> rs.getLong(1), bindingId);
+    }
+
+    /** 绑定部门身份：同一个人重复扫同一部门的码，只更新姓名，不重复插行。 */
+    public void bindDept(Long bindingId, Long deptId, String deptName, String bindName, Long sourceQrId) {
+        jdbc.update("""
+                INSERT INTO wx_binding_dept (binding_id, dept_id, dept_name, bind_name, source_qr)
+                VALUES (?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE dept_name = VALUES(dept_name), bind_name = VALUES(bind_name),
+                                        source_qr = VALUES(source_qr)
+                """, bindingId, deptId, deptName, bindName, sourceQrId);
+    }
+
+    /** 解绑：后台「解除身份」用（甲方 L3）。 */
+    public int unbindDept(Long bindingId, Long deptId) {
+        return jdbc.update("DELETE FROM wx_binding_dept WHERE binding_id = ? AND dept_id = ?",
+                bindingId, deptId);
     }
 }
