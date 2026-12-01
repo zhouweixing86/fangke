@@ -5,6 +5,7 @@ import com.fangke.visitor.appointment.model.Visitor;
 import com.fangke.visitor.appointment.repository.AppointmentGateRepository;
 import com.fangke.visitor.appointment.repository.AppointmentRepository;
 import com.fangke.visitor.appointment.repository.VisitorRepository;
+import com.fangke.visitor.broadcast.BroadcastService;
 import com.fangke.visitor.common.PlateNo;
 import com.fangke.visitor.employee.model.Employee;
 import com.fangke.visitor.employee.repository.EmployeeRepository;
@@ -54,19 +55,22 @@ public class VehicleAccessService {
     private final VisitorRepository visitorRepository;
     private final VehicleEventRepository eventRepository;
     private final StorageService storageService;
+    private final BroadcastService broadcastService;
 
     public VehicleAccessService(EmployeeRepository employeeRepository,
                                 AppointmentRepository appointmentRepository,
                                 AppointmentGateRepository appointmentGateRepository,
                                 VisitorRepository visitorRepository,
                                 VehicleEventRepository eventRepository,
-                                StorageService storageService) {
+                                StorageService storageService,
+                                BroadcastService broadcastService) {
         this.employeeRepository = employeeRepository;
         this.appointmentRepository = appointmentRepository;
         this.appointmentGateRepository = appointmentGateRepository;
         this.visitorRepository = visitorRepository;
         this.eventRepository = eventRepository;
         this.storageService = storageService;
+        this.broadcastService = broadcastService;
     }
 
     /** 车牌统一去空格转大写（与员工车牌入库规则一致）。 */
@@ -169,6 +173,7 @@ public class VehicleAccessService {
         log.info("车辆通行 plate={} gate={} dir={} result={} 匹配={} 原因={}",
                 plate, gateId, direction, event.resultStatus(),
                 VehicleEvent.typeText(event.matchedType()), event.failReason());
+        broadcastService.announceVehicle(event);
         return event;
     }
 

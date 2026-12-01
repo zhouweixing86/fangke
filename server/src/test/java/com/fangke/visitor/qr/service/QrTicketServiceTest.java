@@ -106,7 +106,8 @@ class QrTicketServiceTest {
         when(eventRepo.insertIfAbsent(any(AccessEvent.class))).thenReturn(Optional.of(100L));
 
         service = new QrTicketService(ticketRepo, appointmentRepo, visitorRepo, employeeRepo,
-                verifier, grantChecker, eventRepo, visitRecorder, props, new QrImageService());
+                verifier, grantChecker, eventRepo, visitRecorder,
+                mock(com.fangke.visitor.broadcast.BroadcastService.class), props, new QrImageService());
     }
 
     @Test

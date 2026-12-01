@@ -33,6 +33,12 @@ const router = createRouter({
           meta: { title: '车闸对接', adminOnly: true }
         },
         {
+          path: 'broadcast',
+          name: 'broadcast',
+          component: () => import('@/views/BroadcastView.vue'),
+          meta: { title: '语音播报', adminOnly: true }
+        },
+        {
           path: 'visit',
           name: 'visit',
           component: () => import('@/views/VisitView.vue'),

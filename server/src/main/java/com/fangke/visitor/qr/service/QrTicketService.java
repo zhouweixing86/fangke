@@ -4,6 +4,7 @@ import com.fangke.visitor.appointment.model.Appointment;
 import com.fangke.visitor.appointment.model.Visitor;
 import com.fangke.visitor.appointment.repository.AppointmentRepository;
 import com.fangke.visitor.appointment.repository.VisitorRepository;
+import com.fangke.visitor.broadcast.BroadcastService;
 import com.fangke.visitor.common.BusinessException;
 import com.fangke.visitor.common.ErrorCode;
 import com.fangke.visitor.config.AppProperties;
@@ -124,6 +125,7 @@ public class QrTicketService {
     private final GrantChecker grantChecker;
     private final AccessEventRepository accessEventRepository;
     private final VisitRecorder visitRecorder;
+    private final BroadcastService broadcastService;
     private final AppProperties props;
     private final QrImageService qrImageService;
 
@@ -135,6 +137,7 @@ public class QrTicketService {
                            GrantChecker grantChecker,
                            AccessEventRepository accessEventRepository,
                            VisitRecorder visitRecorder,
+                           BroadcastService broadcastService,
                            AppProperties props,
                            QrImageService qrImageService) {
         this.ticketRepository = ticketRepository;
@@ -145,6 +148,7 @@ public class QrTicketService {
         this.grantChecker = grantChecker;
         this.accessEventRepository = accessEventRepository;
         this.visitRecorder = visitRecorder;
+        this.broadcastService = broadcastService;
         this.props = props;
         this.qrImageService = qrImageService;
     }
@@ -271,6 +275,7 @@ public class QrTicketService {
         // visit_record.gate_id 非空：拿不到门点时只留通行事件，不写签到（下一次设备回调会补）
         if (eventId != null && appointment != null && effectiveGate != null) {
             visitRecorder.record(event, eventId);
+            broadcastService.announcePerson(event);
         }
         log.info("二维码核验放行 appointment={} operator={} personNo={}",
                 ticket.appointmentNo(), operatorId, personNo);

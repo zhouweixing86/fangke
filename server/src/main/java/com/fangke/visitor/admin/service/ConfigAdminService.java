@@ -35,7 +35,14 @@ public class ConfigAdminService {
             /* 安全作业「十个必须」的标题（docs/03 C-124，为空则用代码里的默认标题） */
             "safety.title",
             /* 登录页背景图在对象存储里的 key（上传后自动写入，页面读 /api/public/login-bg） */
-            "login.bg");
+            "login.bg",
+            /* 语音播报（docs/03 C-132）：开关、文案、防抖秒数；地址/帐号/口令走环境变量 */
+            "broadcast.enabled",
+            "broadcast.person-enabled",
+            "broadcast.vehicle-enabled",
+            "broadcast.template-in",
+            "broadcast.template-out",
+            "broadcast.cooldown-seconds");
 
     private static final Set<String> FORBIDDEN_WORDS = Set.of(
             "password", "passwd", "secret", "token", "key", "credential", "aksk");

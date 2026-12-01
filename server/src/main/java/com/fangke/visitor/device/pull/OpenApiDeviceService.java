@@ -5,6 +5,7 @@ import com.fangke.visitor.admin.repository.AdminBlacklistRepository;
 import com.fangke.visitor.appointment.model.Visitor;
 import com.fangke.visitor.appointment.repository.BlacklistRepository;
 import com.fangke.visitor.appointment.repository.VisitorRepository;
+import com.fangke.visitor.broadcast.BroadcastService;
 import com.fangke.visitor.config.AppProperties;
 import com.fangke.visitor.device.model.AccessEvent;
 import com.fangke.visitor.device.model.Device;
@@ -73,6 +74,7 @@ public class OpenApiDeviceService {
     private final CaptureUploader captureUploader;
     private final QrTicketService qrTicketService;
     private final GateService gateService;
+    private final BroadcastService broadcastService;
     private final AppProperties props;
 
     public OpenApiDeviceService(DeviceRepository deviceRepository,
@@ -90,6 +92,7 @@ public class OpenApiDeviceService {
                                 CaptureUploader captureUploader,
                                 QrTicketService qrTicketService,
                                 GateService gateService,
+                                BroadcastService broadcastService,
                                 AppProperties props) {
         this.deviceRepository = deviceRepository;
         this.commandRepository = commandRepository;
@@ -106,6 +109,7 @@ public class OpenApiDeviceService {
         this.captureUploader = captureUploader;
         this.qrTicketService = qrTicketService;
         this.gateService = gateService;
+        this.broadcastService = broadcastService;
         this.props = props;
     }
 
@@ -436,6 +440,7 @@ public class OpenApiDeviceService {
             captureUploader.uploadAsync(eventId, device.getDeviceSn(), withUuid.eventUuid(), scenePhoto);
         }
         visitRecorder.record(withUuid, eventId);
+        broadcastService.announcePerson(withUuid);
         log.info("通行记录 device={} idno={} openType={} inout={} result={}",
                 device.getDeviceSn(), OpenApiRecordMapper.maskIdCard(idCard), openType, inout, resultStatus);
         return eventId;

@@ -54,7 +54,9 @@ import type {
   VehiclePlateSyncResult,
   VehiclePlatePushState,
   VehicleMqttStatus,
-  VehicleMqttLogRow
+  VehicleMqttLogRow,
+  BroadcastStatus,
+  BroadcastLogRow
 } from './types'
 
 /** 响应拦截器已解包 ApiResponse，这里只做类型断言。 */
@@ -668,3 +670,18 @@ export const uploadLoginBg = (contentType: string, base64: string) =>
   post<LoginBgInfo>('/admin/login-bg', { contentType, base64 })
 
 export const resetLoginBg = () => del<LoginBgInfo>('/admin/login-bg')
+
+/* ---------------- 语音播报（docs/03 C-132） ---------------- */
+
+export const broadcastStatus = () => get<BroadcastStatus>('/admin/broadcast/status')
+
+export const broadcastLogs = (date?: string, limit = 100) =>
+  get<BroadcastLogRow[]>('/admin/broadcast/log', { date, limit })
+
+export const broadcastStats = (date?: string) =>
+  get<Record<string, number>>('/admin/broadcast/stats', { date })
+
+export const broadcastTest = (text: string) => post<BroadcastLogRow>('/admin/broadcast/test', { text })
+
+export const broadcastSaveSettings = (data: Record<string, unknown>) =>
+  put<void>('/admin/broadcast/settings', data)

@@ -25,6 +25,7 @@ public class AppProperties {
     private final App app = new App();
     private final Wx wx = new Wx();
     private final Vehicle vehicle = new Vehicle();
+    private final Broadcast broadcast = new Broadcast();
     private List<String> corsAllowedOrigins = new ArrayList<>(
             List.of("http://localhost:5173", "http://127.0.0.1:5173"));
 
@@ -81,6 +82,10 @@ public class AppProperties {
 
     public Vehicle getVehicle() {
         return vehicle;
+    }
+
+    public Broadcast getBroadcast() {
+        return broadcast;
     }
 
     public List<String> getCorsAllowedOrigins() {
@@ -140,6 +145,165 @@ public class AppProperties {
 
         public void setDefaultId(Long defaultId) {
             this.defaultId = defaultId;
+        }
+    }
+
+    /* ---------------- Voice broadcast (IP network broadcast, docs/03 C-132) ---------------- */
+
+    public static class Broadcast {
+        /** Master switch; when off nothing connects or plays. */
+        private boolean enabled = false;
+        /** Broadcast server base url, e.g. http://175.6.104.245:18080 */
+        private String baseUrl = "";
+        /** API account (password comes from env only, never stored in DB) */
+        private String username = "";
+        private String password = "";
+        /** Target terminal device ids, comma separated */
+        private String deviceIds = "";
+        /** Playback volume 1~100 */
+        private int volume = 70;
+        /** iFlytek voice */
+        private String voice = "xiaoyan";
+        /** Speech speed 0~100 */
+        private int speed = 50;
+        /** Entry template, {姓名} placeholder */
+        private String templateIn = "{姓名} 进入厂区";
+        /** Exit template */
+        private String templateOut = "{姓名} 离开厂区";
+        /** De-bounce window: same person/plate announced only once per N seconds */
+        private int cooldownSeconds = 10;
+        /** Max wait for TTS synthesis */
+        private int readyTimeoutMs = 10000;
+        /** Delete the generated preset text after playback to avoid accumulation */
+        private boolean cleanup = true;
+        /** 同一句话的音频缓存时长（秒）：同一人反复进出不再重新合成，直接从缓存播 */
+        private int cacheTtlSeconds = 1800;
+        /** 缓存条数上限（超了删最老的预设文本） */
+        private int cacheMaxEntries = 200;
+
+        public boolean configured() {
+            return baseUrl != null && !baseUrl.isBlank() && username != null && !username.isBlank()
+                    && password != null && !password.isBlank() && deviceIds != null && !deviceIds.isBlank();
+        }
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getBaseUrl() {
+            return baseUrl;
+        }
+
+        public void setBaseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
+        }
+
+        public String getUsername() {
+            return username;
+        }
+
+        public void setUsername(String username) {
+            this.username = username;
+        }
+
+        public String getPassword() {
+            return password;
+        }
+
+        public void setPassword(String password) {
+            this.password = password;
+        }
+
+        public String getDeviceIds() {
+            return deviceIds;
+        }
+
+        public void setDeviceIds(String deviceIds) {
+            this.deviceIds = deviceIds;
+        }
+
+        public int getVolume() {
+            return volume;
+        }
+
+        public void setVolume(int volume) {
+            this.volume = volume;
+        }
+
+        public String getVoice() {
+            return voice;
+        }
+
+        public void setVoice(String voice) {
+            this.voice = voice;
+        }
+
+        public int getSpeed() {
+            return speed;
+        }
+
+        public void setSpeed(int speed) {
+            this.speed = speed;
+        }
+
+        public String getTemplateIn() {
+            return templateIn;
+        }
+
+        public void setTemplateIn(String templateIn) {
+            this.templateIn = templateIn;
+        }
+
+        public String getTemplateOut() {
+            return templateOut;
+        }
+
+        public void setTemplateOut(String templateOut) {
+            this.templateOut = templateOut;
+        }
+
+        public int getCooldownSeconds() {
+            return cooldownSeconds;
+        }
+
+        public void setCooldownSeconds(int cooldownSeconds) {
+            this.cooldownSeconds = cooldownSeconds;
+        }
+
+        public int getReadyTimeoutMs() {
+            return readyTimeoutMs;
+        }
+
+        public void setReadyTimeoutMs(int readyTimeoutMs) {
+            this.readyTimeoutMs = readyTimeoutMs;
+        }
+
+        public boolean isCleanup() {
+            return cleanup;
+        }
+
+        public void setCleanup(boolean cleanup) {
+            this.cleanup = cleanup;
+        }
+
+        public int getCacheTtlSeconds() {
+            return cacheTtlSeconds;
+        }
+
+        public void setCacheTtlSeconds(int cacheTtlSeconds) {
+            this.cacheTtlSeconds = cacheTtlSeconds;
+        }
+
+        public int getCacheMaxEntries() {
+            return cacheMaxEntries;
+        }
+
+        public void setCacheMaxEntries(int cacheMaxEntries) {
+            this.cacheMaxEntries = cacheMaxEntries;
         }
     }
 

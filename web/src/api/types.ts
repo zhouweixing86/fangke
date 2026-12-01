@@ -867,3 +867,52 @@ export interface TrafficDetail {
   plateNo?: string
   records: TrafficRecord[]
 }
+
+/* ---------------- 语音播报（docs/03 C-132） ---------------- */
+
+export interface BroadcastTerminal {
+  id: number
+  code: string
+  clientIp: string
+  online: boolean
+}
+
+export interface BroadcastStatus {
+  envEnabled: boolean
+  configured: boolean
+  active: boolean
+  baseUrl: string
+  username: string
+  deviceIds: string
+  volume: number
+  voice: string
+  speed: number
+  personEnabled: boolean
+  vehicleEnabled: boolean
+  templateIn: string
+  templateOut: string
+  cooldownSeconds: number
+  loginOk: boolean
+  terminals: BroadcastTerminal[]
+  error: string
+  queued: number
+}
+
+export interface BroadcastLogRow {
+  id: number
+  bizType: number
+  bizText: string
+  direction: number
+  directionText: string
+  personName: string
+  personNo: string
+  plateNo: string
+  text: string
+  status: number
+  statusText: string
+  ttsId: number | null
+  error: string
+  costMs: number | null
+  createdAt: string
+  finishedAt: string
+}

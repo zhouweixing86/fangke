@@ -54,7 +54,8 @@ class VehicleAccessServiceTest {
         visitorRepository = mock(VisitorRepository.class);
         eventRepository = mock(VehicleEventRepository.class);
         service = new VehicleAccessService(employeeRepository, appointmentRepository, gateRepository,
-                visitorRepository, eventRepository, mock(StorageService.class));
+                visitorRepository, eventRepository, mock(StorageService.class),
+                mock(com.fangke.visitor.broadcast.BroadcastService.class));
     }
 
     private Employee employee(LocalDate validTo) {

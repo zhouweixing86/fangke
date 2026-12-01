@@ -85,7 +85,8 @@ class OpenApiDeviceServiceTest {
                 employeeRepo, mock(EmployeeFaceRepository.class),
                 mock(StorageService.class), crypto, eventRepo,
                 mock(VisitRecorder.class), mock(CaptureUploader.class),
-                mock(QrTicketService.class), gateService, props);
+                mock(QrTicketService.class), gateService,
+                mock(com.fangke.visitor.broadcast.BroadcastService.class), props);
     }
 
     private Device device() {
@@ -145,7 +146,8 @@ class OpenApiDeviceServiceTest {
                 mock(com.fangke.visitor.admin.repository.AdminBlacklistRepository.class),
                 employeeRepo, mock(EmployeeFaceRepository.class), mock(StorageService.class), crypto,
                 mock(AccessEventRepository.class), mock(VisitRecorder.class), mock(CaptureUploader.class),
-                mock(QrTicketService.class), gateService, props);
+                mock(QrTicketService.class), gateService,
+                mock(com.fangke.visitor.broadcast.BroadcastService.class), props);
 
         // 停用后该员工没有任何生效授权，build(personNo, device) 会返回 null
         cmdRepo.enqueue(1L, PullCommandRepository.TYPE_DEL_PERSON, 5, "{\"personNo\":\"E000001\"}", null);
