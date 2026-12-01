@@ -696,3 +696,22 @@ export const broadcastTest = (text: string) => post<BroadcastLogRow>('/admin/bro
 
 export const broadcastSaveSettings = (data: Record<string, unknown>) =>
   put<void>('/admin/broadcast/settings', data)
+
+/* ---------------- 部门二维码（整改第 11 项，替代角色二维码） ---------------- */
+
+export interface DeptQrRow {
+  deptId: number
+  deptName: string
+  /** 未生成过二维码时为空 */
+  token: string | null
+  status: number | null
+  createdAt: string | null
+  /** 已绑定人数：为 0 时该部门区域的申请无人可批 */
+  bindCount: number
+}
+
+export const listDeptQr = () => get<DeptQrRow[]>('/admin/dept-qr')
+
+/** 生成／重置：重置后旧码立即失效 */
+export const regenerateDeptQr = (deptId: number) =>
+  post<DeptQrRow>(`/admin/dept-qr/${deptId}/regenerate`)
