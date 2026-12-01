@@ -98,6 +98,11 @@ public class VisitRepository implements AreaLookup, VisitorTypeLookup {
     }
 
     @Override
+    public Long deptIdOf(Long areaId) {
+        return findDeptIdByArea(areaId).orElse(null);
+    }
+
+    @Override
     public Optional<String> areaName(Long areaId) {
         if (areaId == null) {
             return Optional.empty();

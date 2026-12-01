@@ -77,6 +77,39 @@ public class JdbcApprovalTemplateRepository implements ApprovalTemplateRepositor
     }
 
     @Override
+    public Optional<ApprovalTemplate> findEnabledForDept(Long deptId) {
+        if (deptId == null) {
+            return findEnabledGlobal();
+        }
+        // 部门专属优先（dept_id 非空的排前面），没有则回退 GLOBAL 兜底模板
+        return jdbc.query("""
+                        SELECT * FROM approval_template
+                        WHERE enabled = 1 AND (dept_id = ? OR dept_id IS NULL)
+                        ORDER BY dept_id IS NULL, id LIMIT 1
+                        """, TEMPLATE_MAPPER, deptId)
+                .stream().findFirst()
+                .map(t -> loadDetail(t, true));
+    }
+
+    @Override
+    public Long deptIdOf(Long templateId) {
+        if (templateId == null) {
+            return null;
+        }
+        List<Long> ids = jdbc.query("SELECT dept_id FROM approval_template WHERE id = ?",
+                (rs, i) -> {
+                    long raw = rs.getLong(1);
+                    return rs.wasNull() ? null : raw;
+                }, templateId);
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    @Override
+    public void saveDept(Long templateId, Long deptId) {
+        jdbc.update("UPDATE approval_template SET dept_id = ? WHERE id = ?", deptId, templateId);
+    }
+
+    @Override
     public Optional<ApprovalNode> findNode(Long nodeId) {
         if (nodeId == null) {
             return Optional.empty();

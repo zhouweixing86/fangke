@@ -47,7 +47,7 @@ public class ApprovalAdminController {
     }
 
     public record TemplateRequest(String templateName, Boolean enabled, String remark,
-                                  List<NodeRequest> nodes, List<String> submitCcRoles) {
+                                  List<NodeRequest> nodes, List<String> submitCcRoles, Long deptId) {
     }
 
     private final ApprovalService approvalService;
@@ -148,7 +148,8 @@ public class ApprovalAdminController {
                 request == null ? null : request.enabled(),
                 request == null ? null : request.remark(),
                 nodes,
-                request == null ? List.of() : request.submitCcRoles());
+                request == null ? List.of() : request.submitCcRoles(),
+                request == null ? null : request.deptId());
     }
 
     private Map<String, Object> toView(ApprovalTemplate template) {

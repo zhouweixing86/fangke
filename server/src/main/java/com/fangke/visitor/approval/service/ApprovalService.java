@@ -161,7 +161,8 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
     @Override
     @Transactional
     public void start(Appointment appointment) {
-        ApprovalTemplate template = templateRepository.findEnabledGlobal().orElse(null);
+        // 整改第 2 项：先取申请单所属部门的模板，没有则回退全单位 GLOBAL 模板
+        ApprovalTemplate template = templateRepository.findEnabledForDept(appointment.getDeptId()).orElse(null);
         if (template == null && hasDisabledGlobalTemplate()) {
             // C-129：审批被停用 = 免审批，提交即通过（并直接下发门点授权、推送审批结果通知）
             finalizeApprove(appointment, false);

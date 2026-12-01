@@ -127,6 +127,8 @@ public class AppointmentService {
         appointment.setVisitorType(v.visitorType);
         appointment.setPurpose(v.purpose);
         appointment.setAreaId(v.areaId);
+        // 整改第 2 项：区域 → 主责部门，审批时按该部门的模板路由（没绑部门就回退全单位模板）
+        appointment.setDeptId(areaLookup.deptIdOf(v.areaId));
         appointment.setCompany(v.company);
         appointment.setPosition(v.position);
         appointment.setPeriod(v.period);

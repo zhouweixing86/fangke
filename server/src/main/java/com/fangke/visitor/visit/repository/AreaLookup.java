@@ -9,4 +9,13 @@ public interface AreaLookup {
 
     /** 启用的区域名称；区域不存在或已停用返回 empty。 */
     Optional<String> areaName(Long areaId);
+
+    /**
+     * 区域绑定的主责部门（整改第 2 项）：审批按「区域 → 部门 → 该部门模板」路由。
+     *
+     * <p>默认返回 null，测试替身可忽略；区域没绑部门时由审批层回退到全单位模板。
+     */
+    default Long deptIdOf(Long areaId) {
+        return null;
+    }
 }

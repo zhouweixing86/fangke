@@ -37,9 +37,9 @@ public class ApprovalTemplateAdminService {
                            Boolean allowEditGates, List<String> ccRoles) {
     }
 
-    /** 整份模板：节点 + 提交时抄送。 */
+    /** 整份模板：节点 + 提交时抄送 + 适用部门（null=全单位兜底，整改第 2 项）。 */
     public record TemplateSpec(String templateName, Boolean enabled, String remark,
-                               List<NodeSpec> nodes, List<String> submitCcRoles) {
+                               List<NodeSpec> nodes, List<String> submitCcRoles, Long deptId) {
     }
 
     private final ApprovalTemplateRepository templateRepository;
@@ -72,7 +72,8 @@ public class ApprovalTemplateAdminService {
                 ApprovalTemplate.SCOPE_GLOBAL, spec.enabled() == null || spec.enabled(),
                 trim(spec.remark()));
         saveChildren(id, nodes, spec.submitCcRoles());
-        log.info("新建审批模板 id={} 节点数={}", id, nodes.size());
+        templateRepository.saveDept(id, spec.deptId());
+        log.info("新建审批模板 id={} 节点数={} 部门={}", id, nodes.size(), spec.deptId());
         return get(id);
     }
 
@@ -83,7 +84,8 @@ public class ApprovalTemplateAdminService {
         templateRepository.updateMeta(id, text(spec.templateName(), "默认审批流程"),
                 spec.enabled() == null || spec.enabled(), trim(spec.remark()));
         saveChildren(id, nodes, spec.submitCcRoles());
-        log.info("更新审批模板 id={} 节点数={}", id, nodes.size());
+        templateRepository.saveDept(id, spec.deptId());
+        log.info("更新审批模板 id={} 节点数={} 部门={}", id, nodes.size(), spec.deptId());
         return get(id);
     }
 
