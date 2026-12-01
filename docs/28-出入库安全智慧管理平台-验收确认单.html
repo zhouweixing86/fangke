@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>出入库安全智慧管理平台 验收确认单</title>
+<style>
+  /* 打印说明：浏览器打开本文件 → Ctrl+P → 目标"另存为 PDF" → 纸张 A4 → 勾选"背景图形"。 */
+  @page { size: A4; margin: 20mm 18mm 16mm 18mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto; max-width: 174mm; padding: 4mm 0 0;
+    font-family: "SimSun", "宋体", "Microsoft YaHei", serif;
+    font-size: 11pt; line-height: 1.85; color: #111;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  h1 { font-family: "SimHei", "黑体", sans-serif; font-size: 21pt; text-align: center; letter-spacing: 5px; margin: 0 0 4px; }
+  .subtitle { text-align: center; font-size: 11pt; color: #444; letter-spacing: 2px; margin-bottom: 16px; }
+  h2 { font-family: "SimHei", "黑体", sans-serif; font-size: 12.5pt; margin: 16px 0 6px; page-break-after: avoid; }
+  p { margin: 5px 0; text-align: justify; }
+  ol { margin: 4px 0 4px 20mm; padding: 0; }
+  li { margin: 3px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; font-size: 10pt; }
+  th, td { border: 1px solid #666; padding: 4px 6px; vertical-align: top; }
+  th { background: #eee; font-family: "SimHei", "黑体", sans-serif; font-weight: normal; text-align: center; }
+  td.c, th.c { text-align: center; }
+  .meta-table th { width: 24mm; white-space: nowrap; }
+  .fill { height: 10mm; }
+  .sign { width: 100%; border-collapse: collapse; margin-top: 10px; page-break-inside: avoid; }
+  .sign th, .sign td { height: 18mm; }
+  .sign th { width: 24mm; }
+  .footer { margin-top: 14px; padding-top: 6px; border-top: 1px solid #999; font-size: 9pt; color: #555; text-align: center; }
+</style>
+</head>
+<body>
+
+<h1>验 收 确 认 单</h1>
+<div class="subtitle">出入库安全智慧管理平台（人脸识别 / 车辆识别）</div>
+
+<table class="meta-table">
+  <tr><th>项目名称</th><td colspan="3">出入库安全智慧管理平台</td></tr>
+  <tr><th>甲&nbsp;&nbsp;&nbsp;&nbsp;方</th><td colspan="3">国家粮食与物资储备局黑龙江局二三五处</td></tr>
+  <tr><th>乙&nbsp;&nbsp;&nbsp;&nbsp;方</th><td colspan="3">哈尔滨星辙科技有限公司</td></tr>
+  <tr><th>实施地点</th><td colspan="3">库区大门：人行通道（入口 / 出口）、车行道闸（入口 / 出口）</td></tr>
+  <tr><th>报告编号</th><td></td><th>验收日期</th><td></td></tr>
+</table>
+
+<h2>一、验收依据</h2>
+<p>《出入库安全智慧管理平台功能说明》（甲方提供）。本次验收以该说明所列 PC 后台管理端 5 项功能、微信小程序 4 项功能为基线，确认平台功能实现情况。</p>
+
+<h2>二、本次实施完成的主要工作</h2>
+<ol>
+  <li><b>平台部署上线：</b>PC 后台管理端、微信小程序、服务端部署完成并联网运行。</li>
+  <li><b>人行通道人脸识别：</b>入口 / 出口人行终端接入，员工与访客可通过人脸、身份证、动态二维码通行，通行自动留痕并抓拍。</li>
+  <li><b>车行通道车牌识别：</b>入口 / 出口道闸相机接入，车牌名单下发并自动对账，车辆识别后按名单判定放行或拒绝，同步留存抓拍。</li>
+  <li><b>旧闸拆除与重新安装：</b>拆除原有道闸，按甲方要求位置重新安装、接线并调试，旧闸遥控起落正常。</li>
+  <li><b>设备与人员基础数据：</b>设备档案、状态与参数维护；部门层级、员工信息与人脸照片录入更新。</li>
+  <li><b>预约与审批：</b>小程序访客自主预约，PC 端与小程序二级审批、流程抄送、节点记录、审批台账。</li>
+  <li><b>记录与报表：</b>人员通行、车辆记录、预约记录统一查询与抓拍查看；业务数据统计报表生成与导出。</li>
+</ol>
+
+<h2>三、功能实现情况（按《功能说明》逐项确认）</h2>
+<table>
+  <tr>
+    <th style="width:12mm">序号</th><th>功能说明条目</th><th style="width:22mm">实现情况</th>
+  </tr>
+  <tr><td class="c">1</td><td>设备信息维护：人脸识别、车辆识别前端设备的状态、参数可新增、修改、停用、调试</td><td class="c">已实现</td></tr>
+  <tr><td class="c">2</td><td>组织人员管理：组织架构层级维护，员工基础信息与人脸照片录入更新；员工人脸识别小门通行</td><td class="c">已实现</td></tr>
+  <tr><td class="c">3</td><td>通行记录查询：访客及车辆预约记录、出入厂区通行记录全面留存，可溯可查</td><td class="c">已实现</td></tr>
+  <tr><td class="c">4</td><td>线上审批管理：PC 端逐级二级审批，流程抄送、节点记录、流程追溯</td><td class="c">已实现</td></tr>
+  <tr><td class="c">5</td><td>数据报表统计：人员、车辆、审批业务数据归集，生成统计报表</td><td class="c">已实现</td></tr>
+  <tr><td class="c">6</td><td>访客自主预约：小程序填报姓名、身份证号、联系电话、车辆号牌并提交预约</td><td class="c">已实现</td></tr>
+  <tr><td class="c">7</td><td>智能通行核验：身份证、动态二维码人行通行；来访车辆车牌自动识别车行通行</td><td class="c">已实现</td></tr>
+  <tr><td class="c">8</td><td>移动端审批：小程序随时处理预约申请，支持逐级二级审批</td><td class="c">已实现</td></tr>
+  <tr><td class="c">9</td><td>审批台账查看：待审批事项、已审批记录，留存个人审批履职台账</td><td class="c">已实现</td></tr>
+</table>
+
+<h2>四、验收结论</h2>
+<table>
+  <tr>
+    <th style="width:24mm">验收结论</th>
+    <td class="fill">
+      <span style="margin-right:28px">□ 通过</span>
+      <span style="margin-right:28px">□ 有条件通过（整改事项见备注）</span>
+      <span>□ 不通过</span>
+    </td>
+  </tr>
+  <tr><th>备注（整改事项）</th><td class="fill"></td></tr>
+</table>
+
+<h2>五、质保说明</h2>
+<p>本平台自本单双方签字之日起提供 <b>一年（12 个月）质保</b>：质保期内对上述平台功能（PC 后台管理端、微信小程序）的缺陷免费修复与同版本内优化；不含新增需求、第三方系统改造及甲方自行改动配置引起的故障。</p>
+
+<table class="sign">
+  <tr>
+    <th>甲方（盖章）</th>
+    <td style="width:52mm"></td>
+    <th>签字</th>
+    <td style="width:34mm"></td>
+    <th>日期</th>
+    <td></td>
+  </tr>
+  <tr>
+    <th>乙方（盖章）</th>
+    <td></td>
+    <th>签字</th>
+    <td></td>
+    <th>日期</th>
+    <td></td>
+  </tr>
+</table>
+
+<div class="footer">
+  哈尔滨星辙科技有限公司 · 本单一式两份，甲乙双方各执一份
+</div>
+
+</body>
+</html>
