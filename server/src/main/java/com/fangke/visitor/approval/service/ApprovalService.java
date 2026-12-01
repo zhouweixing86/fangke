@@ -286,14 +286,28 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
     @Transactional
     public PassResult appPass(Long taskId, Long bindingId, String operatorName, List<String> roleCodes,
                               String comment, List<Long> approvedGateIds) {
-        return doPass(taskId, bindingId, OPERATOR_APP_USER, operatorName, roleCodes, comment,
+        return appPass(taskId, bindingId, operatorName, roleCodes, List.of(), comment, approvedGateIds);
+    }
+
+    /** 同上，额外带上该微信绑定的部门集合（部门二维码口径）。 */
+    @Transactional
+    public PassResult appPass(Long taskId, Long bindingId, String operatorName, List<String> roleCodes,
+                              List<Long> deptIds, String comment, List<Long> approvedGateIds) {
+        return doPass(taskId, bindingId, OPERATOR_APP_USER, operatorName, roleCodes, deptIds, comment,
                 approvedGateIds);
     }
 
     private PassResult doPass(Long taskId, Long operatorId, int operatorType, String operatorName,
                               List<String> roles, String comment, List<Long> approvedGateIds) {
+        return doPass(taskId, operatorId, operatorType, operatorName, roles, List.of(), comment,
+                approvedGateIds);
+    }
+
+    private PassResult doPass(Long taskId, Long operatorId, int operatorType, String operatorName,
+                              List<String> roles, List<Long> deptIds, String comment,
+                              List<Long> approvedGateIds) {
         ApprovalTask task = requirePendingAdminTask(taskId,
-                operatorType == OPERATOR_APP_USER ? null : operatorId, roles);
+                operatorType == OPERATOR_APP_USER ? null : operatorId, roles, deptIds);
         Appointment appointment = loadAppointment(task.appointmentId());
         ApprovalNode node = nodeOf(task);
         FlowNode flowNode = flowNodeOf(task);
@@ -377,16 +391,28 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
     @Transactional
     public void appReject(Long taskId, Long bindingId, String operatorName, List<String> roleCodes,
                           String comment) {
-        doReject(taskId, bindingId, OPERATOR_APP_USER, operatorName, roleCodes, comment);
+        appReject(taskId, bindingId, operatorName, roleCodes, List.of(), comment);
+    }
+
+    /** 同上，额外带上该微信绑定的部门集合（部门二维码口径）。 */
+    @Transactional
+    public void appReject(Long taskId, Long bindingId, String operatorName, List<String> roleCodes,
+                          List<Long> deptIds, String comment) {
+        doReject(taskId, bindingId, OPERATOR_APP_USER, operatorName, roleCodes, deptIds, comment);
     }
 
     private void doReject(Long taskId, Long operatorId, int operatorType, String operatorName,
                           List<String> roles, String comment) {
+        doReject(taskId, operatorId, operatorType, operatorName, roles, List.of(), comment);
+    }
+
+    private void doReject(Long taskId, Long operatorId, int operatorType, String operatorName,
+                          List<String> roles, List<Long> deptIds, String comment) {
         if (comment == null || comment.isBlank()) {
             throw new BusinessException(ErrorCode.PARAM_MISSING, "拒绝放行必须填写原因");
         }
         ApprovalTask task = requirePendingAdminTask(taskId,
-                operatorType == OPERATOR_APP_USER ? null : operatorId, roles);
+                operatorType == OPERATOR_APP_USER ? null : operatorId, roles, deptIds);
         Appointment appointment = loadAppointment(task.appointmentId());
 
         actionRepository.insert(taskId, appointment.getId(), operatorId, operatorName, operatorType,
@@ -472,28 +498,49 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
     /* ---------------- 微信小程序审批（C-76）：身份来自扫码绑定的角色 ---------------- */
 
     public long appTodoCount(List<String> roleCodes) {
-        return taskRepository.countPendingByRoles(roleCodes, null);
+        return appTodoCount(roleCodes, List.of());
+    }
+
+    /** 部门二维码绑定后：待办 = 角色任务 + 本部门范围内的单（整改口径）。 */
+    public long appTodoCount(List<String> roleCodes, List<Long> deptIds) {
+        return taskRepository.countPendingByRolesAndDepts(roleCodes, null, deptIds);
     }
 
     public PageResult<TodoView> appTodoList(List<String> roleCodes, int page, int size) {
+        return appTodoList(roleCodes, List.of(), page, size);
+    }
+
+    public PageResult<TodoView> appTodoList(List<String> roleCodes, List<Long> deptIds, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 100);
-        List<ApprovalTaskRepository.TodoRow> rows = taskRepository.findTodoByRoles(roleCodes, null,
-                (safePage - 1) * safeSize, safeSize);
+        List<ApprovalTaskRepository.TodoRow> rows = taskRepository.findTodoByRolesAndDepts(roleCodes, null,
+                deptIds, (safePage - 1) * safeSize, safeSize);
         List<TodoView> list = rows.stream()
                 .map(r -> new TodoView(r.taskId(), r.level(), r.nodeName(), r.appointmentNo(), r.visitorName(),
                         r.idCardMask(), r.purpose(), DATETIME.format(r.startTime()), DATETIME.format(r.endTime())))
                 .toList();
-        return PageResult.of(taskRepository.countPendingByRoles(roleCodes, null), safePage, safeSize, list);
+        return PageResult.of(taskRepository.countPendingByRolesAndDepts(roleCodes, null, deptIds),
+                safePage, safeSize, list);
     }
 
     public DetailView appDetail(Long taskId, List<String> roleCodes) {
+        return appDetail(taskId, roleCodes, List.of());
+    }
+
+    public DetailView appDetail(Long taskId, List<String> roleCodes, List<Long> deptIds) {
         ApprovalTask task = requireExists(taskId);
-        boolean canAct = task.pending() && canAct(task, roleCodes, null);
-        if (!canAct && !task.adminApprovalTask()) {
+        boolean canAct = task.pending() && (canAct(task, roleCodes, null)
+                || deptIdAllows(task, deptIds));
+        if (!canAct) {
             throw new BusinessException(ErrorCode.NOT_TASK_OWNER, "该任务不是你的审批任务");
         }
         return buildDetail(task, canAct);
+    }
+
+    /** 部门二维码绑定的人：只要该单属于他绑定的部门，就有权处理。 */
+    private boolean deptIdAllows(ApprovalTask task, List<Long> deptIds) {
+        return deptIds != null && !deptIds.isEmpty()
+                && taskRepository.taskInDepts(task.id(), deptIds);
     }
 
     /** 我已处理过的（通过/驳回）任务；C-80 支持按结果与日期筛选。 */
@@ -645,8 +692,13 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
         return sb.toString();
     }
 
-    /** 待处理的**后台审批任务**校验：角色任务按角色，会签任务按账号。 */
+    /** 待处理的**后台审批任务**校验：角色任务按角色，会签任务按账号，部门范围按绑定部门。 */
     private ApprovalTask requirePendingAdminTask(Long taskId, Long operatorUserId, List<String> roles) {
+        return requirePendingAdminTask(taskId, operatorUserId, roles, List.of());
+    }
+
+    private ApprovalTask requirePendingAdminTask(Long taskId, Long operatorUserId, List<String> roles,
+                                                 List<Long> deptIds) {
         ApprovalTask task = taskRepository.findById(taskId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "审批任务不存在：" + taskId));
         if (!task.pending()) {
@@ -655,7 +707,7 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
         if (!task.adminApprovalTask()) {
             throw new BusinessException(ErrorCode.NOT_TASK_OWNER, "该任务不是后台审批任务");
         }
-        if (canAct(task, roles, operatorUserId)) {
+        if (canAct(task, roles, operatorUserId) || deptIdAllows(task, deptIds)) {
             return task;
         }
         throw new BusinessException(ErrorCode.NOT_TASK_OWNER, "不是该任务的审批人");

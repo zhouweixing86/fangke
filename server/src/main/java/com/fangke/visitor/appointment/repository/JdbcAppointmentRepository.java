@@ -103,7 +103,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                         gate_id, gate_scope, start_time, end_time, mate_mode, mate_count,
                         qr_requested, qr_approved, qr_approved_by, qr_approved_at,
                         approval_level, status)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, Statement.RETURN_GENERATED_KEYS);
             int i = 1;
             ps.setString(i++, a.getAppointmentNo());
