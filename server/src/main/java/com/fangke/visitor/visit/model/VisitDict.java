@@ -5,7 +5,8 @@ package com.fangke.visitor.visit.model;
  *
  * <p>对齐参考站「事由信息 / 区域信息 / 岗位管理」三个菜单；访客登记时下拉选用。
  */
-public record VisitDict(Long id, String dictType, String name, int sort, int status, String remark) {
+public record VisitDict(Long id, String dictType, String name, int sort, int status, String remark,
+                        Long deptId, String deptName) {
 
     public static final String TYPE_CAUSE = "CAUSE";
     public static final String TYPE_AREA = "AREA";

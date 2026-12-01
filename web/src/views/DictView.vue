@@ -16,6 +16,12 @@
 
     <el-table v-loading="loading" :data="rows" border stripe>
       <el-table-column prop="name" :label="currentTab.label" min-width="160"  sortable />
+      <el-table-column v-if="activeTab === 'AREA'" label="主责部门" min-width="180">
+        <template #default="{ row }">
+          <el-tag v-if="row.deptName" size="small" type="info">{{ row.deptName }}</el-tag>
+          <el-tag v-else size="small" type="danger">未绑定（无法提交申请）</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column prop="sort" label="排序" width="90"  sortable />
       <el-table-column label="状态" width="140">
         <template #default="{ row }">
@@ -40,6 +46,12 @@
         <el-form-item label="排序">
           <el-input-number v-model="form.sort" :min="0" :max="9999" />
         </el-form-item>
+        <el-form-item v-if="activeTab === 'AREA'" label="主责部门" required>
+          <el-select v-model="form.deptId" placeholder="该区域由哪个部门审批" style="width: 100%">
+            <el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" />
+          </el-select>
+          <div class="text-muted">访客选了这个区域，申请就按该部门走审批；一个区域只能绑一个部门</div>
+        </el-form-item>
         <el-form-item label="状态">
           <el-switch v-model="form.enabled" active-text="启用" inactive-text="停用" />
         </el-form-item>
@@ -59,8 +71,8 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
-import { createVisitDict, deleteVisitDict, listVisitDict, updateVisitDict } from '@/api'
-import type { VisitDict, VisitDictType } from '@/api/types'
+import { createVisitDict, deleteVisitDict, listDepts, listVisitDict, updateVisitDict } from '@/api'
+import type { DeptView, VisitDict, VisitDictType } from '@/api/types'
 
 const tabs: { type: VisitDictType; label: string }[] = [
   { type: 'VISITOR_TYPE', label: '来访类型' },
@@ -72,16 +84,25 @@ const tabs: { type: VisitDictType; label: string }[] = [
 const activeTab = ref<VisitDictType>('VISITOR_TYPE')
 const currentTab = computed(() => tabs.find((t) => t.type === activeTab.value) ?? tabs[0])
 const rows = ref<VisitDict[]>([])
+const depts = ref<DeptView[]>([])
 const loading = ref(false)
 
 const dialogVisible = ref(false)
 const saving = ref(false)
-const form = reactive<{ id: number | null; name: string; sort: number; enabled: boolean; remark: string }>({
+const form = reactive<{
+  id: number | null
+  name: string
+  sort: number
+  enabled: boolean
+  remark: string
+  deptId: number | undefined
+}>({
   id: null,
   name: '',
   sort: 0,
   enabled: true,
-  remark: ''
+  remark: '',
+  deptId: undefined
 })
 
 async function load() {
@@ -99,6 +120,7 @@ function openCreate() {
   form.sort = rows.value.length + 1
   form.enabled = true
   form.remark = ''
+  form.deptId = undefined
   dialogVisible.value = true
 }
 
@@ -108,12 +130,17 @@ function openEdit(row: VisitDict) {
   form.sort = row.sort
   form.enabled = row.status === 1
   form.remark = row.remark ?? ''
+  form.deptId = row.deptId ?? undefined
   dialogVisible.value = true
 }
 
 async function save() {
   if (!form.name.trim()) {
     ElMessage.warning('请填写名称')
+    return
+  }
+  if (activeTab.value === 'AREA' && !form.deptId) {
+    ElMessage.warning('来访区域必须选择主责部门')
     return
   }
   saving.value = true
@@ -123,7 +150,8 @@ async function save() {
       name: form.name.trim(),
       sort: form.sort,
       status: form.enabled ? 1 : 0,
-      remark: form.remark || undefined
+      remark: form.remark || undefined,
+      deptId: activeTab.value === 'AREA' ? form.deptId : undefined
     }
     if (form.id) {
       await updateVisitDict(form.id, payload)
@@ -144,7 +172,8 @@ async function toggle(row: VisitDict) {
     name: row.name,
     sort: row.sort,
     status: next,
-    remark: row.remark ?? undefined
+    remark: row.remark ?? undefined,
+    deptId: row.deptId ?? undefined
   })
   ElMessage.success(next === 1 ? '已启用' : '已停用')
   await load()
@@ -157,7 +186,10 @@ async function remove(row: VisitDict) {
   await load()
 }
 
-onMounted(load)
+onMounted(async () => {
+  depts.value = await listDepts()
+  await load()
+})
 </script>
 
 <style scoped>

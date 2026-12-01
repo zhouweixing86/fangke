@@ -519,6 +519,9 @@ export interface VisitDict {
   sort: number
   status: number
   remark: string | null
+  /** 主责部门（仅来访区域 AREA 使用，整改第 22 项）：访客选该区域即按此部门走审批 */
+  deptId?: number | null
+  deptName?: string | null
 }
 
 export interface VisitRegisterRow {

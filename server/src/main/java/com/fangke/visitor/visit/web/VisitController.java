@@ -36,7 +36,8 @@ public class VisitController {
 
     private static final DateTimeFormatter DATETIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    public record DictRequest(String dictType, String name, Integer sort, Integer status, String remark) {
+    public record DictRequest(String dictType, String name, Integer sort, Integer status, String remark,
+                              Long deptId) {
     }
 
     private final VisitService service;
@@ -56,14 +57,16 @@ public class VisitController {
     @PostMapping("/dict")
     @AuditLog(module = "VISIT", action = "CREATE_DICT")
     public ApiResponse<Map<String, Object>> createDict(@RequestBody DictRequest request) {
-        long id = service.createDict(request.dictType(), request.name(), request.sort(), request.remark());
+        long id = service.createDict(request.dictType(), request.name(), request.sort(), request.remark(),
+                request.deptId());
         return ApiResponse.ok(Map.of("id", id));
     }
 
     @PutMapping("/dict/{id}")
     @AuditLog(module = "VISIT", action = "UPDATE_DICT")
     public ApiResponse<Void> updateDict(@PathVariable Long id, @RequestBody DictRequest request) {
-        service.updateDict(id, request.name(), request.sort(), request.status(), request.remark());
+        service.updateDict(id, request.name(), request.sort(), request.status(), request.remark(),
+                request.deptId());
         return ApiResponse.ok();
     }
 

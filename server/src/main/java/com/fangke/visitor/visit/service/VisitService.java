@@ -3,6 +3,7 @@ package com.fangke.visitor.visit.service;
 import com.fangke.visitor.common.BusinessException;
 import com.fangke.visitor.common.ErrorCode;
 import com.fangke.visitor.common.PageResult;
+import com.fangke.visitor.employee.repository.DeptRepository;
 import com.fangke.visitor.employee.service.EmployeeValidator;
 import com.fangke.visitor.security.CryptoService;
 import com.fangke.visitor.visit.model.VisitDict;
@@ -29,10 +30,12 @@ public class VisitService {
 
     private final VisitRepository repository;
     private final CryptoService crypto;
+    private final DeptRepository deptRepository;
 
-    public VisitService(VisitRepository repository, CryptoService crypto) {
+    public VisitService(VisitRepository repository, CryptoService crypto, DeptRepository deptRepository) {
         this.repository = repository;
         this.crypto = crypto;
+        this.deptRepository = deptRepository;
     }
 
     /* ---------------- 字典 ---------------- */
@@ -45,7 +48,7 @@ public class VisitService {
     }
 
     @Transactional
-    public long createDict(String type, String name, Integer sort, String remark) {
+    public long createDict(String type, String name, Integer sort, String remark, Long deptId) {
         if (!VisitDict.validType(type)) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "字典类型只能是 CAUSE / AREA / POST");
         }
@@ -53,19 +56,42 @@ public class VisitService {
         if (repository.existsDict(type, text, null)) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "同一类型下名称不能重复：" + text);
         }
-        return repository.insertDict(new VisitDict(null, type, text, sort == null ? 0 : sort, 1, trim(remark)));
+        Long areaDept = requireAreaDept(type, deptId);
+        return repository.insertDict(new VisitDict(null, type, text, sort == null ? 0 : sort, 1,
+                trim(remark), areaDept, null));
     }
 
     @Transactional
-    public void updateDict(Long id, String name, Integer sort, Integer status, String remark) {
+    public void updateDict(Long id, String name, Integer sort, Integer status, String remark, Long deptId) {
         VisitDict dict = repository.findDict(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "字典不存在：" + id));
         String text = requireName(name);
         if (repository.existsDict(dict.dictType(), text, id)) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "同一类型下名称不能重复：" + text);
         }
+        // 修改时没传部门则沿用原值，避免老客户端把已有的区域部门清空
+        Long areaDept = requireAreaDept(dict.dictType(), deptId == null ? dict.deptId() : deptId);
         repository.updateDict(id, text, sort == null ? dict.sort() : sort,
-                status == null ? dict.status() : status, trim(remark));
+                status == null ? dict.status() : status, trim(remark), areaDept);
+    }
+
+    /**
+     * 区域必须绑主责部门（整改第 22 项）。
+     *
+     * <p>审批路由是「区域 → 主责部门 → 该部门审批配置」，区域没有部门时新申请找不到审批人，
+     * 单子会一直卡在待审批，所以在保存这一步就拦住。
+     */
+    private Long requireAreaDept(String type, Long deptId) {
+        if (!VisitDict.TYPE_AREA.equals(type)) {
+            return null;
+        }
+        if (deptId == null) {
+            throw new BusinessException(ErrorCode.PARAM_MISSING, "来访区域必须选择主责部门");
+        }
+        if (deptRepository.findById(deptId).isEmpty()) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "部门不存在：" + deptId);
+        }
+        return deptId;
     }
 
     @Transactional
