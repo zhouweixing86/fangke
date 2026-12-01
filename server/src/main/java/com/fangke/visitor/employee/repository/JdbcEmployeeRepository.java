@@ -214,8 +214,13 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
 
     @Override
     public List<Employee> search(String keyword, Integer status, int offset, int limit) {
+        return search(keyword, status, null, offset, limit);
+    }
+
+    @Override
+    public List<Employee> search(String keyword, Integer status, Long deptId, int offset, int limit) {
         List<Object> args = new ArrayList<>();
-        String where = buildWhere(keyword, status, args);
+        String where = buildWhere(keyword, status, deptId, args);
         args.add(limit);
         args.add(offset);
         return jdbc.query(SELECT + where + " ORDER BY e.id DESC LIMIT ? OFFSET ?", MAPPER, args.toArray());
@@ -223,13 +228,18 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
 
     @Override
     public long count(String keyword, Integer status) {
+        return count(keyword, status, null);
+    }
+
+    @Override
+    public long count(String keyword, Integer status, Long deptId) {
         List<Object> args = new ArrayList<>();
-        String where = buildWhere(keyword, status, args);
+        String where = buildWhere(keyword, status, deptId, args);
         Long count = jdbc.queryForObject("SELECT COUNT(1) FROM employee e" + where, Long.class, args.toArray());
         return count == null ? 0 : count;
     }
 
-    private String buildWhere(String keyword, Integer status, List<Object> args) {
+    private String buildWhere(String keyword, Integer status, Long deptId, List<Object> args) {
         StringBuilder sb = new StringBuilder(" WHERE e.deleted_at IS NULL");
         if (status != null) {
             sb.append(" AND e.status = ?");
@@ -242,6 +252,10 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             for (int i = 0; i < 5; i++) {
                 args.add(like);
             }
+        }
+        if (deptId != null) {
+            sb.append(" AND e.dept_id = ?");
+            args.add(deptId);
         }
         return sb.toString();
     }
@@ -259,7 +273,8 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
     @Override
     public void hardDelete(Long id) {
         jdbc.update("UPDATE appointment SET visit_employee_id = NULL WHERE visit_employee_id = ?", id);
-        jdbc.update("UPDATE wx_role_binding SET employee_id = NULL WHERE employee_id = ?", id);
+        // 微信绑定里的员工关联只置空、不删行（表名是 wx_binding，wx_role_binding 是历史迁移文件名）
+        jdbc.update("UPDATE wx_binding SET employee_id = NULL WHERE employee_id = ?", id);
         jdbc.update("DELETE FROM employee_face WHERE employee_id = ?", id);
         jdbc.update("DELETE FROM employee WHERE id = ?", id);
     }

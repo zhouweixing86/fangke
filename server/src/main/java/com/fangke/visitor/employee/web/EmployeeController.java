@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -52,9 +53,10 @@ public class EmployeeController {
     public ApiResponse<PageResult<EmployeeView>> list(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) Long deptId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(service.list(keyword, status, page, size));
+        return ApiResponse.ok(service.list(keyword, status, deptId, page, size));
     }
 
     @GetMapping("/{id}")
@@ -189,9 +191,36 @@ public class EmployeeController {
         return ApiResponse.ok(face);
     }
 
+    /** 照片历史（整改：管理端要能看到已上传的照片本身，不只是元信息）。 */
     @GetMapping("/{id}/face/history")
-    public ApiResponse<List<EmployeeFace>> faceHistory(@PathVariable Long id) {
-        return ApiResponse.ok(service.faceHistory(id));
+    public ApiResponse<List<Map<String, Object>>> faceHistory(@PathVariable Long id) {
+        List<Map<String, Object>> list = service.faceHistory(id).stream().map(face -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", face.id());
+            item.put("employeeId", face.employeeId());
+            item.put("width", face.width());
+            item.put("height", face.height());
+            item.put("sizeBytes", face.sizeBytes());
+            item.put("current", face.current());
+            item.put("createdAt", face.createdAt());
+            item.put("url", previewUrl(face.ossKey()));
+            item.put("stdUrl", previewUrl(face.ossKeyStd()));
+            return item;
+        }).toList();
+        return ApiResponse.ok(list);
+    }
+
+    /** 私有桶必须走预签名；存储没配好时返回空串，前端显示占位而不是裂图。 */
+    private String previewUrl(String key) {
+        if (key == null || key.isBlank() || !storage.configured()) {
+            return "";
+        }
+        try {
+            return storage.presignGet(key, java.time.Duration.ofMinutes(30));
+        } catch (Exception e) {
+            log.warn("员工照片预签名失败 key={}：{}", key, e.getMessage());
+            return "";
+        }
     }
 
     /** 直传预签名（前端 PUT 到 MinIO，不经应用服务器）。 */

@@ -57,7 +57,21 @@ public interface EmployeeRepository {
 
     List<Employee> search(String keyword, Integer status, int offset, int limit);
 
+    /**
+     * 带部门筛选的查询（员工管理「按部门筛选」）。
+     *
+     * <p>默认忽略部门参数，测试替身不用改；生产实现见 JdbcEmployeeRepository。
+     */
+    default List<Employee> search(String keyword, Integer status, Long deptId, int offset, int limit) {
+        return search(keyword, status, offset, limit);
+    }
+
     long count(String keyword, Integer status);
+
+    /** 带部门筛选的计数；默认忽略部门参数。 */
+    default long count(String keyword, Integer status, Long deptId) {
+        return count(keyword, status);
+    }
 
     void updateStatus(Long id, int status);
 

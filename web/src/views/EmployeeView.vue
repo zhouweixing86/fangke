@@ -8,6 +8,9 @@
         <el-option label="待复核" :value="2" />
         <el-option label="停用" :value="3" />
       </el-select>
+      <el-select v-model="query.deptId" placeholder="部门" clearable filterable style="width: 180px">
+        <el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" />
+      </el-select>
       <el-button type="primary" @click="search">查询</el-button>
       <el-button :icon="Refresh" @click="load">刷新</el-button>
       <span class="spacer" />
@@ -121,6 +124,13 @@
       </div>
 
       <el-table :data="faces" border stripe style="margin-top: 16px" size="small">
+        <el-table-column label="照片" width="90">
+          <template #default="{ row }">
+            <el-image v-if="row.url" :src="row.url" :preview-src-list="[row.url]" fit="cover"
+              preview-teleported class="face-thumb" />
+            <span v-else class="text-muted">-</span>
+          </template>
+        </el-table-column>
         <el-table-column label="上传时间" width="160">
           <template #default="{ row }">{{ row.createdAt || '-' }}</template>
         </el-table-column>
@@ -167,7 +177,11 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(20)
 const loading = ref(false)
-const query = reactive<{ keyword: string; status: number | undefined }>({ keyword: '', status: undefined })
+const query = reactive<{ keyword: string; status: number | undefined; deptId: number | undefined }>({
+  keyword: '',
+  status: undefined,
+  deptId: undefined
+})
 
 const depts = ref<DeptView[]>([])
 /** 岗位字典（基础字典 POST，C-74） */
@@ -211,6 +225,7 @@ async function load() {
     const result = await listEmployees({
       keyword: query.keyword || undefined,
       status: query.status,
+      deptId: query.deptId,
       page: page.value,
       size: size.value
     })
@@ -466,5 +481,12 @@ onMounted(async () => {
   height: 100%;
   opacity: 0;
   cursor: pointer;
+}
+
+.face-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 4px;
+  display: block;
 }
 </style>

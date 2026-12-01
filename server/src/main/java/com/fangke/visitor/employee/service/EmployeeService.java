@@ -191,10 +191,15 @@ public class EmployeeService {
     }
 
     public PageResult<EmployeeView> list(String keyword, Integer status, int page, int size) {
+        return list(keyword, status, null, page, size);
+    }
+
+    /** 有部门筛选时按部门过滤（管理端员工管理页面）。 */
+    public PageResult<EmployeeView> list(String keyword, Integer status, Long deptId, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 100);
-        List<Employee> rows = repository.search(keyword, status, (safePage - 1) * safeSize, safeSize);
-        long total = repository.count(keyword, status);
+        List<Employee> rows = repository.search(keyword, status, deptId, (safePage - 1) * safeSize, safeSize);
+        long total = repository.count(keyword, status, deptId);
         return PageResult.of(total, safePage, safeSize, rows.stream().map(EmployeeView::of).toList());
     }
 

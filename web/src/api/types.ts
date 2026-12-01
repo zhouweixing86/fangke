@@ -109,6 +109,10 @@ export interface EmployeeFace {
   current: boolean
   uploadedBy: number
   createdAt: string
+  /** 原图预览地址（预签名，30 分钟有效）；存储未配置时为空 */
+  url?: string
+  /** 下发到设备的压缩件预览地址 */
+  stdUrl?: string
 }
 
 export interface ImportRowError {
