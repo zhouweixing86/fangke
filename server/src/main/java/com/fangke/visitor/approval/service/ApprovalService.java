@@ -183,8 +183,7 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
         if (template != null) {
             // 提交时抄送（只通知、不阻断）
             for (ApprovalCc cc : template.submitCcs()) {
-                ccPort.ccToRole(cc.targetValue(), appointment.getId(), appointment.getAppointmentNo(),
-                        visitorNameOf(appointment), timeRangeOf(appointment), "提交时");
+                dispatchCc(cc.targetValue(), appointment, "提交时");
             }
         }
         log.info("创建审批任务 appointment={} 模板={} 节点1={} 已快照{}层",
@@ -228,6 +227,11 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
      * 因此单签/会签的区分已下沉为「用专属角色实现个签」。
      */
     private long createNodeTask(Appointment appointment, Long templateId, FlowNode node) {
+        if (node.deptNode()) {
+            // 部门领导节点：不绑定具体人，靠「申请单所属部门」可见（该部门二维码绑定人处理）
+            return taskRepository.insert(ApprovalTask.roleTask(appointment.getId(), node.seq(),
+                    ApprovalNode.DEPT_ROLE, templateId, null, node.nodeName()));
+        }
         if (node.personNode()) {
             // 整改第 5 项：指定人员节点 → 每人一条账号任务，任一人通过即办结
             return createPersonTasks(appointment, templateId, null, node.seq(), node.nodeName(),
@@ -253,6 +257,10 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
 
     /** 历史在途单（V31 之前提交、没有快照）继续按模板建后续任务。 */
     private long createTemplateNodeTask(Appointment appointment, ApprovalTemplate template, ApprovalNode node) {
+        if (node.deptNode()) {
+            return taskRepository.insert(ApprovalTask.roleTask(appointment.getId(), node.seq(),
+                    ApprovalNode.DEPT_ROLE, template.id(), node.id(), node.nodeName()));
+        }
         if (node.personNode()) {
             return createPersonTasks(appointment, template.id(), node.id(), node.seq(),
                     node.nodeName(), node.userIds() == null ? List.of() : node.userIds());
@@ -343,9 +351,7 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
             }
         }
         for (String role : ccRoles) {
-            ccPort.ccToRole(role, appointment.getId(), appointment.getAppointmentNo(),
-                    visitorNameOf(appointment), timeRangeOf(appointment),
-                    "节点『" + task.nodeName() + "』已通过");
+            dispatchCc(role, appointment, "节点『" + task.nodeName() + "』已通过");
         }
 
         // 下一节点：优先用提交时的快照；历史单（无快照）继续按当前模板
@@ -711,6 +717,22 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
             return task;
         }
         throw new BusinessException(ErrorCode.NOT_TASK_OWNER, "不是该任务的审批人");
+    }
+
+    /** 抄送分发：{@code DEPT:<id>} 走部门，其余按角色（兼容历史数据）。 */
+    private void dispatchCc(String target, Appointment appointment, String stage) {
+        if (target == null || target.isBlank()) {
+            return;
+        }
+        String visitor = visitorNameOf(appointment);
+        String timeRange = timeRangeOf(appointment);
+        if (target.startsWith("DEPT:")) {
+            ccPort.ccToDept(target.substring(5), appointment.getId(), appointment.getAppointmentNo(),
+                    visitor, timeRange, stage);
+            return;
+        }
+        ccPort.ccToRole(target, appointment.getId(), appointment.getAppointmentNo(),
+                visitor, timeRange, stage);
     }
 
     /** 任务对应的模板节点（历史任务没有 node_id，返回 null 表示按默认口径放开）。 */

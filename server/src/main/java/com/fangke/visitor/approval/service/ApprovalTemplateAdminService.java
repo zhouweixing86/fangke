@@ -120,7 +120,8 @@ public class ApprovalTemplateAdminService {
                     ? spec.userIds().stream().distinct().toList() : List.of();
             entities.add(new ApprovalNode(null, templateId, i + 1, spec.nodeName().trim(),
                     type,
-                    type == ApprovalNode.TYPE_PERSON ? null : spec.assigneeRole().trim(),
+                    type == ApprovalNode.TYPE_DEPT ? ApprovalNode.DEPT_ROLE
+                            : type == ApprovalNode.TYPE_PERSON ? null : spec.assigneeRole().trim(),
                     ApprovalNode.MODE_ANY,
                     spec.allowEditGates() == null || spec.allowEditGates(), userIds));
         }
@@ -151,7 +152,9 @@ public class ApprovalTemplateAdminService {
             if (node.nodeName() == null || node.nodeName().isBlank()) {
                 throw new BusinessException(ErrorCode.PARAM_MISSING, "节点名称不能为空");
             }
-            if (node.assigneeType() != null && node.assigneeType() == ApprovalNode.TYPE_PERSON) {
+            if (node.assigneeType() != null && node.assigneeType() == ApprovalNode.TYPE_DEPT) {
+                // 部门领导节点：不指定人、不指定角色，由该部门二维码绑定人处理
+            } else if (node.assigneeType() != null && node.assigneeType() == ApprovalNode.TYPE_PERSON) {
                 // 整改第 5 项：指定人员节点必须至少一个人，否则没人能批
                 if (node.userIds() == null || node.userIds().isEmpty()) {
                     throw new BusinessException(ErrorCode.PARAM_MISSING,
@@ -168,6 +171,9 @@ public class ApprovalTemplateAdminService {
                 }
             }
             for (String cc : distinct(node.ccRoles())) {
+                if (cc.startsWith("DEPT:")) {
+                    continue; // 按部门抄送（如安全保卫科），不校验角色
+                }
                 if (!roleCodes.contains(cc)) {
                     throw new BusinessException(ErrorCode.PARAM_INVALID, "抄送角色不存在：" + cc);
                 }

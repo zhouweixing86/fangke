@@ -27,6 +27,11 @@ public record FlowNode(int seq, String nodeName, String assigneeRole,
         return assigneeType == TYPE_PERSON;
     }
 
+    /** 部门领导节点：由该部门二维码绑定人处理。 */
+    public boolean deptNode() {
+        return assigneeType == 4;
+    }
+
     /** 人员节点的账号 id 列表；角色节点返回空。 */
     public List<Long> assigneeUserIds() {
         return splitIds(assigneeIds);

@@ -28,19 +28,17 @@
             <el-input v-model="node.nodeName" placeholder="节点名称，如 部门领导审核" maxlength="64"
               style="width: 200px" />
             <el-radio-group v-model="node.assigneeType" size="small">
-              <el-radio-button :value="1">部门领导 / 指定人员</el-radio-button>
-              <el-radio-button :value="2">按角色</el-radio-button>
+              <el-radio-button :value="4">部门领导</el-radio-button>
+              <el-radio-button :value="1">指定人员</el-radio-button>
             </el-radio-group>
-            <el-select v-if="node.assigneeType !== 1" v-model="node.assigneeRole" placeholder="处理角色"
-              style="width: 190px">
-              <el-option v-for="r in roles" :key="r.roleCode" :value="r.roleCode"
-                :label="`${r.roleName}（${r.roleCode}）`" />
-            </el-select>
-            <el-select v-else v-model="node.userIds" multiple clearable filterable
+            <el-select v-if="node.assigneeType === 1" v-model="node.userIds" multiple clearable filterable
               placeholder="选择审批人（可多选，任一人通过即办结）" style="width: 260px">
               <el-option v-for="u in users" :key="u.id" :value="u.id"
                 :label="u.realName || u.username" />
             </el-select>
+            <el-tag v-else type="info" size="small" title="由该部门二维码的绑定人处理">
+              该部门二维码绑定人可批
+            </el-tag>
             <el-tag type="info" size="small" title="一个节点只建一条待办，该角色任意一人处理即办结">
               或签（任一人通过）
             </el-tag>

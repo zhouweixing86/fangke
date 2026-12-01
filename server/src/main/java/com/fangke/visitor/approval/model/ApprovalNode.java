@@ -25,6 +25,11 @@ public record ApprovalNode(Long id, Long templateId, int seq, String nodeName,
     public static final int TYPE_ROLE = 2;
     /** 处理人类型：指定人员（整改第 5 项），任一被指定账号通过即办结。 */
     public static final int TYPE_PERSON = 1;
+    /** 处理人类型：部门领导——该部门二维码的绑定人都可处理（整改：只有部门领导/指定人员两种）。 */
+    public static final int TYPE_DEPT = 4;
+
+    /** 部门领导节点的任务角色占位符：不匹配任何真实角色，只靠「部门范围」可见。 */
+    public static final String DEPT_ROLE = "DEPT";
 
     /** 兼容旧调用（只按角色配置）。 */
     public ApprovalNode(Long id, Long templateId, int seq, String nodeName,
@@ -36,6 +41,11 @@ public record ApprovalNode(Long id, Long templateId, int seq, String nodeName,
 
     public boolean personNode() {
         return assigneeType == TYPE_PERSON;
+    }
+
+    /** 部门领导节点：由该部门二维码绑定人处理。 */
+    public boolean deptNode() {
+        return assigneeType == TYPE_DEPT;
     }
 
     public static final String MODE_SINGLE = "SINGLE";
