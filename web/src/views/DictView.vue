@@ -2,7 +2,7 @@
   <div class="page-card">
     <el-alert type="info" :closable="false" show-icon class="tip">
       <template #title>基础字典</template>
-      来访登记的「来访区域」「来访事由」，以及员工档案的「岗位」都在这里维护。停用后不会出现在新的下拉里，历史记录仍保留。
+      小程序预约页的「来访类型」，来访登记的「来访区域」「来访事由」，以及员工档案的「岗位」都在这里维护。停用后不会出现在新的下拉里，历史记录仍保留。
     </el-alert>
 
     <el-tabs v-model="activeTab" @tab-change="load">
@@ -63,12 +63,13 @@ import { createVisitDict, deleteVisitDict, listVisitDict, updateVisitDict } from
 import type { VisitDict, VisitDictType } from '@/api/types'
 
 const tabs: { type: VisitDictType; label: string }[] = [
+  { type: 'VISITOR_TYPE', label: '来访类型' },
   { type: 'AREA', label: '来访区域' },
   { type: 'CAUSE', label: '来访事由' },
   { type: 'POST', label: '岗位' }
 ]
 
-const activeTab = ref<VisitDictType>('AREA')
+const activeTab = ref<VisitDictType>('VISITOR_TYPE')
 const currentTab = computed(() => tabs.find((t) => t.type === activeTab.value) ?? tabs[0])
 const rows = ref<VisitDict[]>([])
 const loading = ref(false)

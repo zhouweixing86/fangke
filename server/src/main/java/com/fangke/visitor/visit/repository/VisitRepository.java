@@ -18,7 +18,7 @@ import java.util.Optional;
  * 来访登记 + 基础字典仓储（V26）。
  */
 @Repository
-public class VisitRepository implements AreaLookup {
+public class VisitRepository implements AreaLookup, VisitorTypeLookup {
 
     private final JdbcTemplate jdbc;
 
@@ -83,6 +83,11 @@ public class VisitRepository implements AreaLookup {
         return findDict(areaId)
                 .filter(d -> VisitDict.TYPE_AREA.equals(d.dictType()) && d.status() == 1)
                 .map(VisitDict::name);
+    }
+
+    @Override
+    public List<String> enabledVisitorTypes() {
+        return listDict(VisitDict.TYPE_VISITOR_TYPE, true).stream().map(VisitDict::name).toList();
     }
 
     public boolean existsDict(String type, String name, Long excludeId) {

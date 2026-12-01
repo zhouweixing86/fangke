@@ -199,12 +199,15 @@ class AppointmentServiceTest {
     private FakeBlacklist blacklist;
     private CryptoService crypto;
     private AppointmentService service;
+    /** C-130：来访类型字典（交给 service 的 lambda 每次读取当前值，方便用例中途改配置）。 */
+    private List<String> visitorTypes = List.of();
 
     @BeforeEach
     void setUp() {
         visitorRepo = new InMemoryVisitorRepository();
         appointmentRepo = new InMemoryAppointmentRepository();
         blacklist = new FakeBlacklist();
+        visitorTypes = List.of();
 
         AppProperties props = new AppProperties();
         props.getCrypto().setAesKey("unit-aes");
@@ -217,7 +220,8 @@ class AppointmentServiceTest {
         service = new AppointmentService(appointmentRepo, visitorRepo, visitorService, resolver,
                 blacklist, crypto, ApprovalStarter.noop(), gateService,
                 new AppointmentGateService(new InMemoryAppointmentGateRepository(), gateService),
-                areaId -> areaId != null && areaId == 1L ? Optional.of("一号库房") : Optional.empty());
+                areaId -> areaId != null && areaId == 1L ? Optional.of("一号库房") : Optional.empty(),
+                () -> visitorTypes);
     }
 
     private AppointmentCreateRequest request(String visitorType, LocalDate date,
@@ -283,6 +287,27 @@ class AppointmentServiceTest {
     }
 
     @Test
+    @DisplayName("C-130 来访类型按基础字典校验：配置了就用配置项，不认识的类型被拒")
+    void visitorTypeFollowsDict() {
+        visitorTypes = List.of("参观", "检修");
+
+        AppointmentCreateRequest custom = new AppointmentCreateRequest(
+                VISIT_PHONE, "行政部", "参观", "技术交流", "",
+                LocalDate.now(), LocalTime.of(9, 0), LocalTime.of(11, 0),
+                new AppointmentCreateRequest.VisitorInfo("赵六", VISITOR_ID, "13900139003", "某某科技", null),
+                List.of(), "v1.0", null, null, null, null, null, null, null, null, null);
+        AppointmentView view = service.create(custom, Appointment.SOURCE_SELF, "ip", "ua");
+        assertEquals("参观", view.visitorType());
+
+        // 字典里没有「商务」了 → 默认三项不再全放行
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> service.create(request("商务", LocalDate.now(), List.of()),
+                        Appointment.SOURCE_SELF, "ip", "ua"));
+        assertEquals(ErrorCode.PARAM_INVALID.code(), e.getCode());
+        assertTrue(e.getMessage().contains("参观"));
+    }
+
+    @Test
     @DisplayName("C-83：被访人手机选填，不填也能提交预约")
     void createWithoutHostPhone() {
         AppointmentCreateRequest noHost = new AppointmentCreateRequest(
@@ -326,7 +351,7 @@ class AppointmentServiceTest {
     }
 
     @Test
-    @DisplayName("访客类型非法被拒（只允许商务/施工/送货）")
+    @DisplayName("访客类型非法被拒（未配置字典时兜底商务/施工/送货）")
     void invalidVisitorType() {
         BusinessException e = assertThrows(BusinessException.class, () -> service.create(
                 request("旅游", LocalDate.now().plusDays(1), List.of()),

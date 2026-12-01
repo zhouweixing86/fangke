@@ -507,7 +507,7 @@ export interface ApprovalRecordRow {
 
 /* ---------------- 来访登记 + 基础字典（V26） ---------------- */
 
-export type VisitDictType = 'CAUSE' | 'AREA' | 'POST'
+export type VisitDictType = 'CAUSE' | 'AREA' | 'POST' | 'VISITOR_TYPE'
 
 export interface VisitDict {
   id: number

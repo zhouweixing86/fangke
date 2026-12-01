@@ -102,7 +102,7 @@ export const rejectTask = (taskId: number, comment: string) =>
 
 /** 预约页基础字典：事由 / 区域（C-75） */
 export const appDictOptions = () =>
-  get<{ CAUSE: VisitDictOption[]; AREA: VisitDictOption[] }>('/app/dict/options')
+  get<{ VISITOR_TYPE: VisitDictOption[]; CAUSE: VisitDictOption[]; AREA: VisitDictOption[] }>('/app/dict/options')
 
 /** 安全作业「十个必须」（公共只读，无需登录；与管理端同源） */
 export const safetyRules = () =>

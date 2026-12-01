@@ -151,6 +151,7 @@ public class VisitController {
     @GetMapping("/dict/options")
     public ApiResponse<Map<String, List<VisitDict>>> options() {
         Map<String, List<VisitDict>> view = new LinkedHashMap<>();
+        view.put(VisitDict.TYPE_VISITOR_TYPE, service.dict(VisitDict.TYPE_VISITOR_TYPE, true));
         view.put(VisitDict.TYPE_CAUSE, service.dict(VisitDict.TYPE_CAUSE, true));
         view.put(VisitDict.TYPE_AREA, service.dict(VisitDict.TYPE_AREA, true));
         view.put(VisitDict.TYPE_POST, service.dict(VisitDict.TYPE_POST, true));

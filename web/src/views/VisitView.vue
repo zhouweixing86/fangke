@@ -178,7 +178,7 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(20)
 
-const options = reactive<Record<VisitDictType, VisitDict[]>>({ CAUSE: [], AREA: [], POST: [] })
+const options = reactive<Record<VisitDictType, VisitDict[]>>({ CAUSE: [], AREA: [], POST: [], VISITOR_TYPE: [] })
 
 const query = reactive<{
   keyword: string

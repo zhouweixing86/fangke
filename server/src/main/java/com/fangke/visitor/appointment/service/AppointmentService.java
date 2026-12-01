@@ -15,6 +15,7 @@ import com.fangke.visitor.employee.service.EmployeeValidator;
 import com.fangke.visitor.gate.service.GateService;
 import com.fangke.visitor.security.CryptoService;
 import com.fangke.visitor.visit.repository.AreaLookup;
+import com.fangke.visitor.visit.repository.VisitorTypeLookup;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -26,7 +27,6 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 预约（M4）：访客自约、现场自助登记、员工代邀共用一套校验与落库逻辑。
@@ -36,8 +36,8 @@ public class AppointmentService {
 
     private static final Logger log = LoggerFactory.getLogger(AppointmentService.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
-    /** 访客类型只允许这三种（C-51）。 */
-    private static final Set<String> VISITOR_TYPES = Set.of("商务", "施工", "送货");
+    /** 来访类型兜底（C-130）：管理端「基础字典 → 来访类型」一条都没配时按这三种校验。 */
+    private static final List<String> DEFAULT_VISITOR_TYPES = List.of("商务", "施工", "送货");
     /** 最多提前 30 天（BR-P-004）。 */
     private static final int MAX_ADVANCE_DAYS = 30;
     /** 代邀有效期最长 7 天（BR-I-005）。 */
@@ -54,6 +54,7 @@ public class AppointmentService {
     private final GateService gateService;
     private final AppointmentGateService appointmentGateService;
     private final AreaLookup areaLookup;
+    private final VisitorTypeLookup visitorTypeLookup;
 
     public AppointmentService(AppointmentRepository appointmentRepository,
                               VisitorRepository visitorRepository,
@@ -64,7 +65,8 @@ public class AppointmentService {
                               ApprovalStarter approvalStarter,
                               GateService gateService,
                               AppointmentGateService appointmentGateService,
-                              AreaLookup areaLookup) {
+                              AreaLookup areaLookup,
+                              VisitorTypeLookup visitorTypeLookup) {
         this.appointmentRepository = appointmentRepository;
         this.visitorRepository = visitorRepository;
         this.visitorService = visitorService;
@@ -75,6 +77,7 @@ public class AppointmentService {
         this.gateService = gateService;
         this.appointmentGateService = appointmentGateService;
         this.areaLookup = areaLookup;
+        this.visitorTypeLookup = visitorTypeLookup;
     }
 
     /* ---------------- 创建 ---------------- */
@@ -269,8 +272,14 @@ public class AppointmentService {
         String visitPhone = EmployeeValidator.validatePhone(request.visitPhone());
 
         String visitorType = EmployeeValidator.requireText(request.visitorType(), "访客类型");
-        if (!VISITOR_TYPES.contains(visitorType)) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "访客类型只能是：商务 / 施工 / 送货");
+        // C-130：来访类型改由「基础字典 → 来访类型」配置；一条都没配时用默认三项兜底
+        List<String> allowedTypes = visitorTypeLookup.enabledVisitorTypes();
+        if (allowedTypes.isEmpty()) {
+            allowedTypes = DEFAULT_VISITOR_TYPES;
+        }
+        if (!allowedTypes.contains(visitorType)) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID,
+                    "访客类型只能是：" + String.join(" / ", allowedTypes));
         }
         String purpose = request.purpose();
         if (purpose != null && purpose.length() > 100) {

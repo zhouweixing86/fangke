@@ -177,7 +177,9 @@ interface Mate {
   phone: string
 }
 
-const visitTypes = ['商务', '施工', '送货']
+/** 来访类型：默认三项兜底，进入页面后从「基础字典 → 来访类型」拉取启用项（C-130） */
+const DEFAULT_VISIT_TYPES = ['商务', '施工', '送货']
+const visitTypes = ref<string[]>([...DEFAULT_VISIT_TYPES])
 const typeIndex = ref(0)
 const periods = [
   { value: 1, label: '全天' },
@@ -186,7 +188,7 @@ const periods = [
 ]
 
 const form = reactive({
-  visitorType: '商务',
+  visitorType: DEFAULT_VISIT_TYPES[0],
   date: '',
   period: 1,
   visitPhone: '',
@@ -227,6 +229,9 @@ const minDate = today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pa
 const future = new Date(today.getTime() + 30 * 86400000)
 const maxDate = future.getFullYear() + '-' + pad(future.getMonth() + 1) + '-' + pad(future.getDate())
 
+/** 来访日期默认今天（C-130）：进页面就是当天，访客不用每次都点日期 */
+form.date = minDate
+
 /** 随行人数 → 自动补齐/裁剪行 */
 function syncMates() {
   const total = Math.max(0, Math.min(10, Number(mateTotal.value) || 0))
@@ -238,9 +243,17 @@ function syncMates() {
   mates.value = next
 }
 
+/** 字典里的来访类型 → 下拉选项，并校正当前选中项（配置被改名/停用时不至于提交非法值） */
+function applyVisitTypes(names: string[]) {
+  visitTypes.value = names.length ? names : [...DEFAULT_VISIT_TYPES]
+  const index = visitTypes.value.indexOf(form.visitorType)
+  typeIndex.value = index >= 0 ? index : 0
+  form.visitorType = visitTypes.value[typeIndex.value]
+}
+
 function onType(e: any) {
   typeIndex.value = Number(e.detail.value) || 0
-  form.visitorType = visitTypes[typeIndex.value]
+  form.visitorType = visitTypes.value[typeIndex.value]
 }
 
 function onDate(e: any) {
@@ -375,9 +388,10 @@ onShow(async () => {
   }
   try {
     const dict = await appDictOptions()
+    applyVisitTypes((dict.VISITOR_TYPE ?? []).map((t) => t.name))
     areas.value = dict.AREA ?? []
   } catch {
-    // 区域字典拉不到就不显示该控件（后端 areaId 可选，不阻塞提交）
+    // 字典拉不到就用默认的来访类型 / 不显示区域控件（后端 areaId 可选，不阻塞提交）
   }
 })
 </script>
