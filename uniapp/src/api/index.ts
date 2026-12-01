@@ -108,6 +108,8 @@ export const appDictOptions = () =>
 export const safetyRules = () =>
   get<{
     title: string
+    /** 底部提示语（整改第 18 项，后台可改） */
+    footer: string
     version: string
     updatedAt: string
     /** 后端字段是 sortNo（展示序号，从 1 开始） */

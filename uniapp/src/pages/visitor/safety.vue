@@ -13,7 +13,7 @@
       </view>
     </view>
 
-    <view class="foot">进入厂区作业前请逐条确认，违反者按本单位安全管理规定处理。</view>
+    <view class="foot">{{ data?.footer || DEFAULT_FOOTER }}</view>
   </view>
 </template>
 
@@ -28,7 +28,10 @@ interface RuleItem {
   title: string
 }
 
-const data = ref<{ title: string; updatedAt: string } | null>(null)
+/** 与后端 SafetyRules.FOOTER 保持一致；后台配置过就用配置值 */
+const DEFAULT_FOOTER = '进入厂区作业前请逐条确认，违反者按本单位安全管理规定处理。'
+
+const data = ref<{ title: string; footer: string; updatedAt: string } | null>(null)
 const items = ref<RuleItem[]>([])
 const loading = ref(false)
 
@@ -36,7 +39,7 @@ async function load() {
   loading.value = true
   try {
     const result = await safetyRules()
-    data.value = { title: result.title, updatedAt: result.updatedAt }
+    data.value = { title: result.title, footer: result.footer || '', updatedAt: result.updatedAt }
     items.value = result.items || []
   } catch {
     // 首次失败给空列表，页面提示下拉重试

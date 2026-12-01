@@ -631,6 +631,8 @@ export interface SafetyRuleItem {
 
 export interface SafetyRulesView {
   title: string
+  /** 底部提示语（整改第 18 项，后台可改） */
+  footer: string
   version: string
   updatedAt: string
   items: SafetyRuleItem[]
@@ -647,14 +649,20 @@ export interface SafetyRuleAdminItem {
 
 export interface SafetyRulesAdminView {
   title: string
+  /** 底部提示语（留空=用默认文案） */
+  footer: string
   updatedAt: string
   items: SafetyRuleAdminItem[]
 }
 
 export const getSafetyRulesAdmin = () => get<SafetyRulesAdminView>('/admin/safety/rules')
 
-export const saveSafetyRules = (title: string, items: string[]) =>
-  put<{ count: number; title: string; updatedAt: string }>('/admin/safety/rules', { title, items })
+export const saveSafetyRules = (title: string, footer: string, items: string[]) =>
+  put<{ count: number; title: string; footer: string; updatedAt: string }>('/admin/safety/rules', {
+    title,
+    footer,
+    items
+  })
 /* ---------------- 登录页背景图（C-119） ---------------- */
 
 export interface LoginBgInfo {

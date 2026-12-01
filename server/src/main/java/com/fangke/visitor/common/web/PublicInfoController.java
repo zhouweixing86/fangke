@@ -40,6 +40,7 @@ public class PublicInfoController {
         List<SafetyRule> rules = safetyRuleService.list();
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("title", safetyRuleService.title());
+        view.put("footer", safetyRuleService.footer());
         view.put("version", "v1.0");
         view.put("updatedAt", safetyRuleService.updatedAt());
         view.put("items", rules);

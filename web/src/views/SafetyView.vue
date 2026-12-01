@@ -5,6 +5,8 @@
         <div v-if="!editing" class="doc-title">{{ data?.title || DEFAULT_TITLE }}</div>
         <el-input v-else v-model="form.title" class="title-input" maxlength="64" show-word-limit
           :placeholder="`留空则使用默认标题：${DEFAULT_TITLE}`" />
+        <el-input v-if="editing" v-model="form.footer" class="title-input" type="textarea" :rows="2"
+          maxlength="200" show-word-limit placeholder="底部提示语（留空恢复默认）" style="margin-top: 8px" />
         <div class="doc-sub">更新日期 {{ data?.updatedAt || '-' }}　·　共 {{ rows.length }} 条</div>
       </div>
 
@@ -51,7 +53,7 @@
       </div>
 
       <div class="doc-foot">
-        进入厂区作业前请逐条确认；违反者按本单位安全管理规定处理。
+        {{ data?.footer || DEFAULT_FOOTER }}
       </div>
       <div class="doc-foot muted">
         本页内容与小程序「安全作业“十个必须”」同源，由管理端维护。
@@ -79,10 +81,12 @@ interface Row {
 
 /** 后端没配置标题时用的默认值（与 SafetyRules.TITLE 保持一致）。 */
 const DEFAULT_TITLE = '二三五处安全作业“十个必须”'
+/** 底部提示语的默认文案（与 SafetyRules.FOOTER 保持一致）。 */
+const DEFAULT_FOOTER = '进入厂区作业前请逐条确认，违反者按本单位安全管理规定处理。'
 
-const data = ref<{ title: string; updatedAt: string } | null>(null)
+const data = ref<{ title: string; footer: string; updatedAt: string } | null>(null)
 const rows = ref<Row[]>([])
-const form = reactive({ title: '' })
+const form = reactive({ title: '', footer: '' })
 const loading = ref(false)
 const saving = ref(false)
 const editing = ref(false)
@@ -100,8 +104,9 @@ async function load() {
   loading.value = true
   try {
     const result = await getSafetyRulesAdmin()
-    data.value = { title: result.title, updatedAt: result.updatedAt }
+    data.value = { title: result.title, footer: result.footer, updatedAt: result.updatedAt }
     form.title = result.title
+    form.footer = result.footer || ''
     rows.value = (result.items || []).map((item) => ({ title: item.title }))
   } finally {
     loading.value = false
@@ -148,7 +153,7 @@ async function save() {
   if (!ok) return
   saving.value = true
   try {
-    const result = await saveSafetyRules(title, items)
+    const result = await saveSafetyRules(title, form.footer.trim(), items)
     ElMessage.success(`已保存 ${result.count} 条`)
     editing.value = false
     await load()

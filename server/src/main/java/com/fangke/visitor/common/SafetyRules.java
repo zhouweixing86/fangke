@@ -17,6 +17,9 @@ public final class SafetyRules {
     /** 标题（带引号，前端原样展示）。 */
     public static final String TITLE = "二三五处安全作业“十个必须”";
 
+    /** 页面底部提示语（整改第 18 项：后台可改，改完小程序刷新即生效）。 */
+    public static final String FOOTER = "进入厂区作业前请逐条确认，违反者按本单位安全管理规定处理。";
+
     /** 版本与生效日期：文案调整时同步改，前端会展示「更新日期」。 */
     public static final String VERSION = "v1.0";
     public static final String UPDATED_AT = "2026-11-29";

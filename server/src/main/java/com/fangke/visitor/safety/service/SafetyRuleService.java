@@ -33,6 +33,9 @@ public class SafetyRuleService {
     /** 标题的配置项 key（已登记在 {@link ConfigAdminService} 的白名单里）。 */
     public static final String TITLE_KEY = "safety.title";
 
+    /** 底部提示语的配置项 key（整改第 18 项）。 */
+    public static final String FOOTER_KEY = "safety.footer";
+
     private final SafetyRuleRepository repository;
     private final AdminConfigRepository configRepository;
     private final ConfigAdminService configService;
@@ -51,6 +54,29 @@ public class SafetyRuleService {
                 .map(String::trim)
                 .filter(text -> !text.isEmpty())
                 .orElse(SafetyRules.TITLE);
+    }
+
+    /**
+     * 底部提示语（整改第 18 项）：后台配置优先，没配过就用代码里的默认文案。
+     *
+     * <p>和小程序页脚写死的区别：客户改管理规定不用发版。
+     */
+    public String footer() {
+        return configRepository.find(FOOTER_KEY)
+                .map(AdminConfigRepository.Row::configValue)
+                .map(String::trim)
+                .filter(text -> !text.isEmpty())
+                .orElse(SafetyRules.FOOTER);
+    }
+
+    /** 保存底部提示语；传空串表示恢复默认。 */
+    @Transactional
+    public void saveFooter(String footer, Long operatorId) {
+        String text = footer == null ? "" : footer.trim();
+        if (text.length() > 200) {
+            throw new BusinessException(ErrorCode.PARAM_TOO_LONG, "底部提示语最长 200 字");
+        }
+        configService.save(FOOTER_KEY, text, "安全作业须知底部提示语（留空=默认）", operatorId);
     }
 
     /** 当前生效的条目：优先库里的，空则回退常量。 */

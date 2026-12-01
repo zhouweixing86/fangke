@@ -36,6 +36,7 @@ public class AdminSafetyRuleController {
     public ApiResponse<Map<String, Object>> list() {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("title", service.title());
+        view.put("footer", service.footer());
         view.put("updatedAt", service.updatedAt());
         view.put("items", service.list().stream().map(this::toView).toList());
         return ApiResponse.ok(view);
@@ -47,9 +48,11 @@ public class AdminSafetyRuleController {
         RoleGuard.requireAdmin(request);
         List<String> items = body == null || body.items() == null ? List.of() : body.items();
         service.save(body == null ? null : body.title(), items, RoleGuard.currentUserId(request));
+        service.saveFooter(body == null ? null : body.footer(), RoleGuard.currentUserId(request));
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("count", service.list().size());
         view.put("title", service.title());
+        view.put("footer", service.footer());
         view.put("updatedAt", service.updatedAt());
         return ApiResponse.ok(view);
     }
@@ -62,7 +65,7 @@ public class AdminSafetyRuleController {
         return item;
     }
 
-    /** 保存请求体：标题 + 按顺序排列的内容数组。 */
-    public record SaveRequest(String title, List<String> items) {
+    /** 保存请求体：标题 + 底部提示语 + 按顺序排列的内容数组。 */
+    public record SaveRequest(String title, String footer, List<String> items) {
     }
 }
