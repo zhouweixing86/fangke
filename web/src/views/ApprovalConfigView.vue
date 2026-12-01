@@ -54,10 +54,9 @@
           </div>
           <div class="node-cc">
             <span class="label">办结后抄送</span>
-            <el-select v-model="node.ccRoles" multiple clearable placeholder="选择抄送角色（可不选）"
+            <el-select v-model="node.ccDeptIds" multiple clearable filterable placeholder="选择抄送部门（可不选）"
               style="width: 360px">
-              <el-option v-for="r in roles" :key="r.roleCode" :value="r.roleCode"
-                :label="`${r.roleName}（${r.roleCode}）`" />
+              <el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" />
             </el-select>
           </div>
         </div>
@@ -71,7 +70,7 @@
 
         <div class="submit-cc">
           <span class="label">提交时抄送</span>
-          <el-select v-model="form.submitCcRoles" multiple clearable placeholder="访客提交预约时通知这些角色"
+          <el-select v-model="form.submitCcDeptIds" multiple clearable filterable placeholder="访客提交预约时通知这些部门"
             style="width: 420px">
             <el-option v-for="r in roles" :key="r.roleCode" :value="r.roleCode"
               :label="`${r.roleName}（${r.roleCode}）`" />
@@ -136,7 +135,8 @@ interface NodeForm {
   userIds: number[]
   approveMode: string
   allowEditGates: boolean
-  ccRoles: string[]
+  /** 办结后抄送部门（对应后端 approval_cc 的 DEPT:<id>） */
+  ccDeptIds: number[]
 }
 
 const form = reactive<{
@@ -145,7 +145,7 @@ const form = reactive<{
   enabled: boolean
   remark: string
   nodes: NodeForm[]
-  submitCcRoles: string[]
+  submitCcDeptIds: number[]
   deptId: number | undefined
 }>({
   id: null,
@@ -153,8 +153,8 @@ const form = reactive<{
   enabled: true,
   remark: '',
   nodes: [{ nodeName: '部门领导审核', assigneeType: 1, assigneeRole: 'GUARD', userIds: [],
-    approveMode: 'ANY', allowEditGates: true, ccRoles: [] }],
-  submitCcRoles: [],
+    approveMode: 'ANY', allowEditGates: true, ccDeptIds: [] }],
+  submitCcDeptIds: [],
   deptId: undefined
 })
 
@@ -168,7 +168,7 @@ function toFormNode(node: ApprovalNodeView): NodeForm {
     userIds: node.userIds || [],
     approveMode: node.approveMode || 'SINGLE',
     allowEditGates: node.allowEditGates !== false,
-    ccRoles: node.ccRoles || []
+    ccDeptIds: (node.ccRoles || []).filter((c) => c.startsWith("DEPT:")).map((c) => Number(c.slice(5)))
   }
 }
 
@@ -191,7 +191,7 @@ async function loadFlow() {
 
 function emptyNodes(): NodeForm[] {
   return [{ nodeName: '部门领导审核', assigneeType: 1, assigneeRole: 'GUARD', userIds: [],
-    approveMode: 'ANY', allowEditGates: true, ccRoles: [] }]
+    approveMode: 'ANY', allowEditGates: true, ccDeptIds: [] }]
 }
 
 /** 新建：清空表单但不入库，保存时再创建 */
@@ -202,7 +202,7 @@ function newTemplate() {
   form.remark = ''
   form.deptId = undefined
   form.nodes = emptyNodes()
-  form.submitCcRoles = []
+  form.submitCcDeptIds = []
 }
 
 function applyTemplate(template: import('@/api/types').ApprovalTemplateView) {
@@ -212,7 +212,7 @@ function applyTemplate(template: import('@/api/types').ApprovalTemplateView) {
   form.remark = template.remark
   form.deptId = template.deptId ?? undefined
   form.nodes = template.nodes.map(toFormNode)
-  form.submitCcRoles = template.submitCcRoles || []
+  form.submitCcDeptIds = (template.submitCcRoles || []).filter((c) => c.startsWith("DEPT:")).map((c) => Number(c.slice(5)))
   if (form.nodes.length === 0) {
     form.nodes = emptyNodes()
   }
@@ -237,7 +237,7 @@ function addNode() {
     userIds: [],
     approveMode: 'ANY',
     allowEditGates: true,
-    ccRoles: []
+    ccDeptIds: []
   })
 }
 
@@ -273,7 +273,7 @@ async function saveFlow() {
     templateName: form.templateName || '默认审批流程',
     enabled: form.enabled,
     remark: form.remark,
-    submitCcRoles: form.submitCcRoles,
+    submitCcRoles: form.submitCcDeptIds.map((id) => `DEPT:${id}`),
     deptId: form.deptId ?? null,
     nodes: form.nodes.map((n) => ({
       nodeName: n.nodeName.trim(),
@@ -282,7 +282,7 @@ async function saveFlow() {
       userIds: n.assigneeType === 1 ? n.userIds : [],
       approveMode: n.approveMode,
       allowEditGates: n.allowEditGates,
-      ccRoles: n.ccRoles
+      ccRoles: n.ccDeptIds.map((id) => `DEPT:${id}`)
     }))
   }
   saving.value = true
