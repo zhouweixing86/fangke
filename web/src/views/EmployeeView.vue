@@ -16,6 +16,7 @@
       <span class="spacer" />
       <el-button type="primary" :icon="Plus" @click="openCreate">新增员工</el-button>
       <el-button :icon="Refresh" @click="syncAll">同步名单</el-button>
+      <el-button :icon="Download" :loading="exporting" @click="doExport">导出名单</el-button>
       <el-upload :show-file-list="false" :auto-upload="false" accept=".xlsx,.xls" :on-change="onImportFile">
         <el-button :icon="Upload">Excel 导入</el-button>
       </el-upload>
@@ -154,10 +155,11 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadFile } from 'element-plus'
-import { Plus, Refresh, Upload, UploadFilled } from '@element-plus/icons-vue'
+import { Download, Plus, Refresh, Upload, UploadFilled } from '@element-plus/icons-vue'
 import {
   createEmployee,
   enableEmployee,
+  exportEmployees,
   importEmployees,
   listDepts,
   listEmployeeFaces,
@@ -177,6 +179,7 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(20)
 const loading = ref(false)
+const exporting = ref(false)
 const query = reactive<{ keyword: string; status: number | undefined; deptId: number | undefined }>({
   keyword: '',
   status: undefined,
@@ -361,6 +364,25 @@ async function syncAll() {
     { type: result.fail > 0 ? 'warning' : 'success' }
   )
   await load()
+}
+
+async function doExport() {
+  exporting.value = true
+  try {
+    const blob = await exportEmployees()
+    const url = URL.createObjectURL(blob as Blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `员工名单-${new Date().toISOString().slice(0, 10)}.xlsx`
+    link.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success('已导出（含人脸照片，手机号与身份证号为明文）')
+  } catch (error) {
+    const message = (error as { response?: { data?: { message?: string } } })?.response?.data?.message
+    ElMessage.error(message || '导出失败')
+  } finally {
+    exporting.value = false
+  }
 }
 
 function onImportFile(file: UploadFile) {

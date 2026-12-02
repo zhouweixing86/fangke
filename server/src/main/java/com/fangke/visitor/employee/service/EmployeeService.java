@@ -246,6 +246,127 @@ public class EmployeeService {
         return faceRepository.listByEmployee(id);
     }
 
+    /**
+     * 员工名单导出（含人脸照片、手机号与身份证号明文）。
+     *
+     * <p>按甲方要求导出不脱敏：手机号/身份证号从库里解密后写入明文，照片取「当前生效」的
+     * 下发件（压缩版）嵌进单元格。数据敏感，接口仅管理员可用并写审计。
+     */
+    public void exportWithPhotos(jakarta.servlet.http.HttpServletResponse response, Long operatorId)
+            throws java.io.IOException {
+        List<Employee> employees = repository.search(null, null, 0, 10000);
+        String fileName = "employee-" + LocalDate.now() + ".xlsx";
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook workbook =
+                     new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
+            org.apache.poi.ss.usermodel.Sheet sheet = workbook.createSheet("员工");
+            org.apache.poi.ss.usermodel.CellStyle headStyle = workbook.createCellStyle();
+            org.apache.poi.ss.usermodel.Font bold = workbook.createFont();
+            bold.setBold(true);
+            headStyle.setFont(bold);
+
+            String[] headers = {"姓名", "部门", "岗位", "手机号", "身份证号", "车牌号", "有效期", "状态", "照片"};
+            org.apache.poi.ss.usermodel.Row head = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                org.apache.poi.ss.usermodel.Cell cell = head.createCell(i);
+                cell.setCellValue(headers[i]);
+                cell.setCellStyle(headStyle);
+                sheet.setColumnWidth(i, i == 8 ? 16 * 256 : 18 * 256);
+            }
+
+            int rowIndex = 1;
+            int withPhoto = 0;
+            for (Employee e : employees) {
+                org.apache.poi.ss.usermodel.Row row = sheet.createRow(rowIndex);
+                row.setHeightInPoints(48);
+                row.createCell(0).setCellValue(e.getName());
+                row.createCell(1).setCellValue(e.getDeptName() == null ? "" : e.getDeptName());
+                row.createCell(2).setCellValue(e.getTitle() == null ? "" : e.getTitle());
+                row.createCell(3).setCellValue(plainOf(e.getPhoneEnc()));
+                row.createCell(4).setCellValue(plainOf(e.getIdCardEnc()));
+                row.createCell(5).setCellValue(e.getPlateNo() == null ? "" : e.getPlateNo());
+                row.createCell(6).setCellValue(validRangeOf(e));
+                row.createCell(7).setCellValue(statusTextOf(e.getStatus()));
+
+                if (insertPhoto(workbook, sheet, e.getId(), rowIndex)) {
+                    withPhoto++;
+                }
+                rowIndex++;
+            }
+
+            String encoded = java.net.URLEncoder.encode(fileName, java.nio.charset.StandardCharsets.UTF_8)
+                    .replace("+", "%20");
+            response.setContentType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            response.setHeader("Content-Disposition",
+                    "attachment; filename=\"" + fileName + "\"; filename*=UTF-8''" + encoded);
+            workbook.write(response.getOutputStream());
+            response.flushBuffer();
+            log.info("导出员工名单 employees={} 含照片={} operator={}", employees.size(), withPhoto, operatorId);
+        }
+    }
+
+    /** 把当前生效的人脸照片嵌进该行第 9 列；没有照片或存储不可用时返回 false。 */
+    private boolean insertPhoto(org.apache.poi.xssf.usermodel.XSSFWorkbook workbook,
+                                org.apache.poi.ss.usermodel.Sheet sheet, Long employeeId, int rowIndex) {
+        if (employeeId == null || !storage.configured()) {
+            return false;
+        }
+        var face = faceRepository.findCurrent(employeeId).orElse(null);
+        if (face == null) {
+            return false;
+        }
+        String key = face.ossKeyStd() != null && !face.ossKeyStd().isBlank()
+                ? face.ossKeyStd() : face.ossKey();
+        if (key == null || key.isBlank()) {
+            return false;
+        }
+        try {
+            byte[] image = storage.getObject(key);
+            int pictureIdx = workbook.addPicture(image, org.apache.poi.ss.usermodel.Workbook.PICTURE_TYPE_JPEG);
+            var drawing = sheet.createDrawingPatriarch();
+            var anchor = workbook.getCreationHelper().createClientAnchor();
+            anchor.setCol1(8);
+            anchor.setRow1(rowIndex);
+            anchor.setCol2(9);
+            anchor.setRow2(rowIndex + 1);
+            anchor.setAnchorType(
+                    org.apache.poi.ss.usermodel.ClientAnchor.AnchorType.MOVE_AND_RESIZE);
+            drawing.createPicture(anchor, pictureIdx);
+            return true;
+        } catch (Exception ex) {
+            log.warn("导出员工照片失败 employeeId={}：{}", employeeId, ex.getMessage());
+            return false;
+        }
+    }
+
+    private String plainOf(byte[] encrypted) {
+        if (encrypted == null || encrypted.length == 0) {
+            return "";
+        }
+        try {
+            return crypto.decrypt(encrypted);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String validRangeOf(Employee e) {
+        if (e.getValidFrom() == null && e.getValidTo() == null) {
+            return "";
+        }
+        return (e.getValidFrom() == null ? "" : DATE.format(e.getValidFrom()))
+                + "~" + (e.getValidTo() == null ? "" : DATE.format(e.getValidTo()));
+    }
+
+    private static String statusTextOf(int status) {
+        return switch (status) {
+            case Employee.STATUS_ACTIVE -> "在职";
+            case Employee.STATUS_PENDING_REVIEW -> "待复核";
+            case Employee.STATUS_DISABLED -> "停用";
+            default -> "未知";
+        };
+    }
+
     /** 前端直传预签名（docs/11 §5.2）。 */
     public Map<String, Object> presignUpload(Long employeeId, String fileName) {
         get(employeeId);

@@ -290,6 +290,10 @@ export const deleteDept = (id: number) => del<void>(`/admin/dept/${id}`)
 export const listEmployees = (params: Record<string, unknown>) =>
   get<PageResult<EmployeeView>>('/admin/employee', params)
 
+/** 员工名单导出（含人脸照片，手机号/身份证号明文；仅管理员） */
+export const exportEmployees = () =>
+  http.get('/admin/employee/export', { responseType: 'blob' }) as unknown as Promise<Blob>
+
 export const createEmployee = (data: Record<string, unknown>) =>
   post<EmployeeView>('/admin/employee', data)
 

@@ -191,10 +191,18 @@ public class EmployeeController {
         return ApiResponse.ok(face);
     }
 
+    /** 导出员工名单（含人脸照片；手机号/身份证号按甲方要求明文，仅管理员可用，写审计）。 */
+    @GetMapping("/export")
+    @AuditLog(module = "EMPLOYEE", action = "EXPORT")
+    public void export(jakarta.servlet.http.HttpServletResponse response, HttpServletRequest http)
+            throws IOException {
+        com.fangke.visitor.security.RoleGuard.requireAdmin(http);
+        service.exportWithPhotos(response, uid(http));
+    }
+
     /** 照片历史（整改：管理端要能看到已上传的照片本身，不只是元信息）。 */
     @GetMapping("/{id}/face/history")
-    public ApiResponse<List<Map<String, Object>>> faceHistory(@PathVariable Long id) {
-        List<Map<String, Object>> list = service.faceHistory(id).stream().map(face -> {
+    public ApiResponse<List<Map<String, Object>>> faceHistory(@PathVariable Long id) {        List<Map<String, Object>> list = service.faceHistory(id).stream().map(face -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", face.id());
             item.put("employeeId", face.employeeId());
