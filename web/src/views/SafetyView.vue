@@ -1,5 +1,6 @@
 <template>
   <div class="safety-page" :style="pageStyle">
+    <input ref="bgInput" type="file" accept="image/*" class="hidden-file" @change="onBgPicked" />
     <div class="doc">
       <div class="doc-head">
         <div v-if="!editing" class="doc-title">{{ data?.title || DEFAULT_TITLE }}</div>
@@ -12,6 +13,8 @@
         <template v-if="!editing">
           <el-button :icon="Refresh" @click="load">刷新</el-button>
           <el-button type="primary" :icon="Edit" @click="startEdit">编辑内容</el-button>
+          <el-button :icon="Upload" @click="pickBg">更换背景图</el-button>
+          <el-button v-if="bgUrl" @click="resetBg">恢复默认背景</el-button>
           <span class="spacer" />
           <span class="hint">内容保存后小程序与管理端立即生效，小程序无需重新发版</span>
         </template>
@@ -20,7 +23,7 @@
           <el-button :disabled="saving" @click="cancelEdit">取消</el-button>
           <el-button type="primary" :loading="saving" @click="save">保存</el-button>
           <span class="spacer" />
-          <span class="hint">标题可直接修改（留空恢复默认）；序号按当前顺序自动排列，只保留有内容的条目</span>
+          <span class="hint">编号可自定义，勾「不显示编号」则不显示；内容里回车即手动换行</span>
         </template>
       </div>
 
@@ -28,18 +31,22 @@
 
       <!-- 阅读态：正式文档排版 -->
       <ol v-else-if="!editing" class="rules">
-        <li v-for="(row, index) in rows" :key="index" class="rule">
-          <span class="rule-no">{{ index + 1 }}</span>
-          <span class="rule-text">{{ row.title }}</span>
+        <li v-for="(row, index) in rows" :key="index" class="rule" :class="{ 'no-number': !row.noLabel }">
+          <span v-if="row.noLabel" class="rule-no">{{ row.noLabel }}</span>
+          <span class="rule-text">{{ row.text }}</span>
         </li>
       </ol>
 
-      <!-- 编辑态：逐条编辑 + 排序 -->
+      <!-- 编辑态：逐条编辑 + 排序；编号可自定义，也可选「不显示编号」 -->
       <div v-else class="editor">
         <div v-for="(row, index) in rows" :key="index" class="edit-row">
-          <span class="rule-no">{{ index + 1 }}</span>
-          <el-input v-model="row.title" type="textarea" :autosize="{ minRows: 1, maxRows: 4 }"
-            maxlength="255" show-word-limit placeholder="请输入该条内容" />
+          <div class="edit-no">
+            <el-input v-model="row.noInput" class="no-input" maxlength="8" placeholder="自动"
+              :disabled="row.noHidden" title="留空＝用自动序号" />
+            <el-checkbox v-model="row.noHidden" class="no-check">不显示编号</el-checkbox>
+          </div>
+          <el-input v-model="row.text" type="textarea" :autosize="{ minRows: 2, maxRows: 8 }"
+            maxlength="500" show-word-limit placeholder="请输入该条内容，回车可手动换行" />
           <div class="edit-ops">
             <el-button link type="primary" :disabled="index === 0" @click="move(index, -1)">上移</el-button>
             <el-button link type="primary" :disabled="index === rows.length - 1"
@@ -69,18 +76,32 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Edit, Plus, Refresh } from '@element-plus/icons-vue'
-import { getSafetyRulesAdmin, saveSafetyRules } from '@/api'
+import { Edit, Plus, Refresh, Upload } from '@element-plus/icons-vue'
+import {
+  getAssetInfo,
+  getSafetyRulesAdmin,
+  publicAssetUrl,
+  resetAsset,
+  saveSafetyRules,
+  uploadAsset
+} from '@/api'
 import safetyBg from '@/assets/safety-bg.jpg'
 
 /**
  * 安全作业「十个必须」（docs/03 C-116 / C-117 / C-123）。
  *
  * <p>排版按正式公文样式：标题居中、编号悬挂缩进、行距放宽；
- * 背景直接用指定图片（不做白底），文字压在图上并加阴影保证清晰。
+ * 背景默认用内置图片，管理员可上传替换（存在对象存储，发版不丢）。
  */
 interface Row {
-  title: string
+  /** 自定义编号输入框内容（留空＝自动序号） */
+  noInput: string
+  /** 勾上就不显示编号 */
+  noHidden: boolean
+  /** 内容（支持换行） */
+  text: string
+  /** 展示用编号：空串＝不显示 */
+  noLabel: string
 }
 
 /** 后端没配置标题时用的默认值（与 SafetyRules.TITLE 保持一致）。 */
@@ -95,10 +116,54 @@ const loading = ref(false)
 const saving = ref(false)
 const editing = ref(false)
 
+/* ---------------- 背景图（可替换） ---------------- */
+const bgUrl = ref('')
+const bgInput = ref<HTMLInputElement>()
+
+async function loadBg() {
+  try {
+    const info = await getAssetInfo('safety-bg')
+    bgUrl.value = info.configured ? publicAssetUrl('safety-bg', info.version) : ''
+  } catch {
+    bgUrl.value = ''
+  }
+}
+
+function pickBg() {
+  bgInput.value?.click()
+}
+
+async function onBgPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) {
+    return
+  }
+  if (file.size > 4 * 1024 * 1024) {
+    ElMessage.warning('图片不能超过 4MB')
+    return
+  }
+  const base64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+  const info = await uploadAsset('safety-bg', file.type || 'image/jpeg', base64)
+  bgUrl.value = publicAssetUrl('safety-bg', info.version || String(Date.now()))
+  ElMessage.success('背景已更换')
+}
+
+async function resetBg() {
+  await resetAsset('safety-bg')
+  bgUrl.value = ''
+  ElMessage.success('已恢复默认背景')
+}
+
 const pageStyle = computed(() => ({
-  // 直接用指定背景图铺底，不再盖白膜；只在图上压一层很淡的暗色，保证白字在任何位置都看得清。
-  // attachment: fixed 让图片按“视口”而不是按这张长页面铺满，否则页面一长图片就被放大到只剩一块模糊区域。
-  backgroundImage: `linear-gradient(rgba(10, 16, 26, 0.42), rgba(10, 16, 24, 0.55)), url(${safetyBg})`,
+  // 优先用管理员上传的背景图，没有就用内置图；图上压一层淡暗色保证白字清晰
+  backgroundImage: `linear-gradient(rgba(10, 16, 26, 0.42), rgba(10, 16, 24, 0.55)), url(${bgUrl.value || safetyBg})`,
   backgroundAttachment: 'fixed',
   backgroundSize: 'cover',
   backgroundPosition: 'center'
@@ -111,7 +176,15 @@ async function load() {
     data.value = { title: result.title, footer: result.footer, updatedAt: result.updatedAt }
     form.title = result.title
     form.footer = result.footer || ''
-    rows.value = (result.items || []).map((item) => ({ title: item.title }))
+    rows.value = (result.items || []).map((item) => {
+      const label = (item as { noLabel?: string }).noLabel ?? String(item.no)
+      return {
+        noInput: label === String(item.no) ? '' : label,
+        noHidden: label === '',
+        text: item.title,
+        noLabel: label
+      }
+    })
   } finally {
     loading.value = false
   }
@@ -127,7 +200,7 @@ function cancelEdit() {
 }
 
 function addRow() {
-  rows.value.push({ title: '' })
+  rows.value.push({ noInput: '', noHidden: false, text: '', noLabel: '' })
 }
 
 function removeRow(index: number) {
@@ -144,7 +217,13 @@ function move(index: number, delta: number) {
 
 async function save() {
   const title = form.title.trim()
-  const items = rows.value.map((r) => r.title.trim()).filter((t) => t !== '')
+  // 编号：勾了「不显示」→ 空串；填了自定义 → 用它；都没填 → null（后端自动编号）
+  const items = rows.value
+    .filter((r) => r.text.trim() !== '')
+    .map((r) => ({
+      no: r.noHidden ? '' : (r.noInput.trim() === '' ? null : r.noInput.trim()),
+      text: r.text.trim()
+    }))
   if (items.length === 0) {
     ElMessage.warning('至少保留一条内容')
     return
@@ -166,7 +245,10 @@ async function save() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void loadBg()
+})
 </script>
 
 <style scoped>
@@ -287,7 +369,41 @@ onMounted(load)
   color: #fff;
   text-align: justify;
   letter-spacing: 0.4px;
+  /* 支持后台手动换行 */
+  white-space: pre-wrap;
+  word-break: break-word;
   text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.85);
+}
+
+/* 不显示编号时内容顶格 */
+.rule.no-number .rule-text {
+  padding-left: 0;
+}
+
+.hidden-file {
+  display: none;
+}
+
+.edit-no {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 96px;
+  flex: none;
+}
+
+.edit-no .no-input {
+  width: 84px;
+}
+
+.edit-no .no-check {
+  margin-right: 0;
+}
+
+.edit-no :deep(.el-checkbox__label) {
+  font-size: 12px;
+  padding-left: 4px;
 }
 
 .doc-foot {

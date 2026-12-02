@@ -29,6 +29,8 @@ public class SafetyRuleService {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final int MAX_ITEMS = 50;
     private static final int MAX_TITLE = 64;
+    /** 单条正文上限（支持手动换行，放宽到 500 字）。 */
+    private static final int MAX_TEXT = 500;
 
     /** 标题的配置项 key（已登记在 {@link ConfigAdminService} 的白名单里）。 */
     public static final String TITLE_KEY = "safety.title";
@@ -101,33 +103,38 @@ public class SafetyRuleService {
 
     /** 整份覆盖保存（序号由后端重排），标题保持不变。 */
     @Transactional
-    public void save(List<String> titles, Long operatorId) {
-        save(null, titles, operatorId);
+    public void save(List<SafetyRuleRepository.Item> items, Long operatorId) {
+        save(null, items, operatorId);
     }
 
     /**
      * 整份覆盖保存：标题（可为空=沿用当前标题）+ 条目。
      *
      * <p>标题也允许改，避免「换个单位名就得改代码重新发版」；改完小程序与管理端同时生效。
+     * 条目支持手动换行，编号可自定义或留空（不显示）。
      */
     @Transactional
-    public void save(String title, List<String> titles, Long operatorId) {
-        if (titles == null || titles.isEmpty()) {
+    public void save(String title, List<SafetyRuleRepository.Item> items, Long operatorId) {
+        if (items == null || items.isEmpty()) {
             throw new BusinessException(ErrorCode.PARAM_MISSING, "至少保留一条内容");
         }
-        if (titles.size() > MAX_ITEMS) {
+        if (items.size() > MAX_ITEMS) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "最多 " + MAX_ITEMS + " 条");
         }
-        List<String> cleaned = new ArrayList<>();
-        for (String raw : titles) {
-            String text = raw == null ? "" : raw.trim();
+        List<SafetyRuleRepository.Item> cleaned = new ArrayList<>();
+        for (SafetyRuleRepository.Item raw : items) {
+            String text = raw == null || raw.text() == null ? "" : raw.text().trim();
             if (text.isEmpty()) {
                 continue;
             }
-            if (text.length() > 255) {
-                throw new BusinessException(ErrorCode.PARAM_INVALID, "单条内容不能超过 255 字：" + text);
+            if (text.length() > MAX_TEXT) {
+                throw new BusinessException(ErrorCode.PARAM_INVALID, "单条内容不能超过 " + MAX_TEXT + " 字");
             }
-            cleaned.add(text);
+            String label = raw.noLabel() == null ? null : raw.noLabel().trim();
+            if (label != null && label.length() > 16) {
+                throw new BusinessException(ErrorCode.PARAM_TOO_LONG, "编号最长 16 字");
+            }
+            cleaned.add(new SafetyRuleRepository.Item(label, text));
         }
         if (cleaned.isEmpty()) {
             throw new BusinessException(ErrorCode.PARAM_MISSING, "至少保留一条内容");

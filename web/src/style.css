@@ -9,7 +9,8 @@ body,
 body {
   font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
     Arial, sans-serif;
-  background: #f5f7fa;
+  /* 渐变底 + 毛玻璃：卡片/顶栏/侧边栏都能透出层次 */
+  background: linear-gradient(135deg, #eef2f7 0%, #e7edf6 45%, #f4f1ec 100%) fixed;
   color: #303133;
 }
 
@@ -18,10 +19,14 @@ body {
 }
 
 .page-card {
-  background: #fff;
-  border-radius: 6px;
+  /* 毛玻璃卡片（2026-12-02）：半透明白 + 背景模糊 */
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 10px;
   padding: 16px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 6px 20px rgba(31, 45, 61, 0.08);
 }
 
 .toolbar {

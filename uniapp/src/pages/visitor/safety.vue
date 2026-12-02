@@ -8,7 +8,7 @@
       <view v-else-if="!items.length" class="hint">内容加载失败，请下拉重试</view>
 
       <view v-for="(item, index) in items" :key="item.id || index" class="rule">
-        <view class="no">{{ item.sortNo || index + 1 }}</view>
+        <view v-if="item.noLabel !== ''" class="no">{{ item.noLabel || item.sortNo || index + 1 }}</view>
         <text class="text">{{ item.title }}</text>
       </view>
     </view>
@@ -106,6 +106,9 @@ onPullDownRefresh(async () => {
   font-size: 28rpx;
   line-height: 1.7;
   color: #303133;
+  /* 支持后台手动换行 */
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .foot {
   margin-top: 24rpx;

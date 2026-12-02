@@ -401,7 +401,8 @@ function onImportFile(file: UploadFile) {
 
 async function openFace(row: EmployeeView) {
   faceEmployee.value = row
-  faces.value = await listEmployeeFaces(row.id)
+  // 只显示当前生效的照片，历史版本不再展示（2026-12-02）
+  faces.value = (await listEmployeeFaces(row.id)).filter((f) => f.current)
   faceVisible.value = true
 }
 
@@ -430,7 +431,7 @@ async function uploadFaceFile(file: File) {
   try {
     await uploadEmployeeFace(faceEmployee.value.id, file)
     ElMessage.success('照片已上传，等待下发')
-    faces.value = await listEmployeeFaces(faceEmployee.value.id)
+    faces.value = (await listEmployeeFaces(faceEmployee.value.id)).filter((f) => f.current)
     await load()
   } catch (error) {
     const message = (error as { response?: { data?: { message?: string } } })?.response?.data?.message

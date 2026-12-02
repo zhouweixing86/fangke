@@ -28,8 +28,9 @@ public class SafetyRuleRepository {
     }
 
     public List<SafetyRule> list() {
-        return jdbc.query("SELECT id, sort_no, title FROM safety_rule ORDER BY sort_no, id",
-                (rs, i) -> new SafetyRule(rs.getLong("id"), rs.getInt("sort_no"), rs.getString("title")));
+        return jdbc.query("SELECT id, sort_no, no_label, title FROM safety_rule ORDER BY sort_no, id",
+                (rs, i) -> new SafetyRule(rs.getLong("id"), rs.getInt("sort_no"),
+                        rs.getString("no_label"), rs.getString("title")));
     }
 
     /** 最后修改时间（用于展示「更新日期」）。 */
@@ -41,22 +42,28 @@ public class SafetyRuleRepository {
                 }).stream().filter(java.util.Objects::nonNull).findFirst();
     }
 
-    public void replaceAll(List<String> titles, Long operatorId) {
+    /** 一条内容：{@code noLabel} 为 null=自动序号、空串=不显示编号。 */
+    public record Item(String noLabel, String text) {
+    }
+
+    public void replaceAll(List<Item> items, Long operatorId) {
         jdbc.update("DELETE FROM safety_rule");
-        for (int i = 0; i < titles.size(); i++) {
+        for (int i = 0; i < items.size(); i++) {
             final int sortNo = i + 1;
-            final String title = titles.get(i);
+            final Item item = items.get(i);
+            final String title = item.text();
             var keyHolder = new GeneratedKeyHolder();
             jdbc.update(connection -> {
                 PreparedStatement ps = connection.prepareStatement(
-                        "INSERT INTO safety_rule (sort_no, title, updated_by) VALUES (?, ?, ?)",
+                        "INSERT INTO safety_rule (sort_no, no_label, title, updated_by) VALUES (?, ?, ?, ?)",
                         Statement.RETURN_GENERATED_KEYS);
                 ps.setInt(1, sortNo);
-                ps.setString(2, title);
+                ps.setString(2, item.noLabel());
+                ps.setString(3, title);
                 if (operatorId == null) {
-                    ps.setNull(3, java.sql.Types.BIGINT);
+                    ps.setNull(4, java.sql.Types.BIGINT);
                 } else {
-                    ps.setLong(3, operatorId);
+                    ps.setLong(4, operatorId);
                 }
                 return ps;
             }, keyHolder);

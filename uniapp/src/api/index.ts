@@ -121,7 +121,7 @@ export const safetyRules = () =>
     version: string
     updatedAt: string
     /** 后端字段是 sortNo（展示序号，从 1 开始） */
-    items: { id: number; sortNo: number; title: string }[]
+    items: { id: number; sortNo: number; noLabel?: string | null; title: string }[]
   }>('/public/safety-rules')
 
 export const createAppointment = (payload: Record<string, unknown>) =>

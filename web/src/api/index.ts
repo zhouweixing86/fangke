@@ -639,6 +639,8 @@ export const getSafetyRules = () => get<SafetyRulesView>('/public/safety-rules')
 export interface SafetyRuleAdminItem {
   id: number
   no: number
+  /** 展示用编号：空串表示不显示编号 */
+  noLabel?: string
   title: string
 }
 
@@ -652,7 +654,8 @@ export interface SafetyRulesAdminView {
 
 export const getSafetyRulesAdmin = () => get<SafetyRulesAdminView>('/admin/safety/rules')
 
-export const saveSafetyRules = (title: string, footer: string, items: string[]) =>
+export const saveSafetyRules = (title: string, footer: string,
+                                items: { no: string | null; text: string }[]) =>
   put<{ count: number; title: string; footer: string; updatedAt: string }>('/admin/safety/rules', {
     title,
     footer,
@@ -716,3 +719,17 @@ export const fetchDeptQrWxacode = (deptId: number) =>
   get<{ configured: boolean; imageBase64: string | null; hint: string | null }>(
     `/admin/dept-qr/${deptId}/wxacode`
   )
+/* ---------------- 界面素材（logo / 安全须知背景 / 侧边栏背景） ---------------- */
+
+export const getAssetInfo = (slot: string) =>
+  get<{ slot: string; configured: boolean; version: string; updatedAt: string }>(`/admin/asset/${slot}`)
+
+export const uploadAsset = (slot: string, contentType: string, base64: string) =>
+  post<{ configured: boolean; version: string }>(`/admin/asset/${slot}`, { contentType, base64 })
+
+export const resetAsset = (slot: string) =>
+  del<{ configured: boolean; version: string }>(`/admin/asset/${slot}`)
+
+/** 图片直链（不走 axios，直接给 img src 用） */
+export const publicAssetUrl = (slot: string, version = '') =>
+  `/api/public/asset/${slot}${version ? `?v=${version}` : ''}`

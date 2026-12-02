@@ -1,9 +1,14 @@
 <template>
   <el-container class="layout">
-    <el-aside width="210px" class="aside">
-      <div class="logo">访客管理系统</div>
+    <el-aside :width="collapsed ? '64px' : navWidth + 'px'" class="aside"
+      :class="{ 'is-collapsed': collapsed }" :style="navStyle">
+      <div class="logo" :class="{ small: collapsed }" title="点击更换 Logo" @click="pickLogo">
+        <img v-if="logoUrl" :src="logoUrl" class="logo-img" alt="logo" />
+        <span v-if="!collapsed" class="logo-text">{{ PLATFORM_NAME }}</span>
+      </div>
       <el-menu :default-active="activeMenu" :default-openeds="openedGroups" router unique-opened
-        background-color="#1f2d3d" text-color="#c0c4cc" active-text-color="#409eff">
+        :collapse="collapsed" :collapse-transition="false" class="nav-menu"
+        background-color="transparent" text-color="#e8eaed" active-text-color="#409eff">
         <template v-for="node in visibleMenu" :key="node.key || node.path">
           <el-sub-menu v-if="node.children" :index="node.key!">
             <template #title>
@@ -21,11 +26,47 @@
           </el-menu-item>
         </template>
       </el-menu>
+      <div v-if="!collapsed" class="nav-resizer" title="拖动调整宽度" @mousedown.prevent="startResize" />
     </el-aside>
+    <input ref="logoInput" type="file" accept="image/*" class="hidden-file" @change="onLogoPicked" />
+    <input ref="navBgInput" type="file" accept="image/*" class="hidden-file" @change="onNavBgPicked" />
     <el-container>
       <el-header class="header">
+        <el-icon class="icon-btn" :title="collapsed ? '展开侧边栏' : '收起侧边栏'" @click="toggleCollapse">
+          <Expand v-if="collapsed" />
+          <Fold v-else />
+        </el-icon>
         <span class="page-title">{{ route.meta.title }}</span>
         <span class="spacer" />
+        <el-popover v-model:visible="appearanceVisible" placement="bottom-end" :width="320" trigger="click">
+          <template #reference>
+            <span class="icon-btn" title="界面设置">
+              <el-icon :size="18"><Setting /></el-icon>
+            </span>
+          </template>
+          <div class="appearance">
+            <div class="ap-title">界面设置</div>
+            <div class="ap-row">
+              <span class="ap-label">侧边栏宽度</span>
+              <el-slider v-model="navWidth" :min="160" :max="360" :step="4" size="small"
+                @change="saveNavWidth" />
+            </div>
+            <div class="ap-row">
+              <span class="ap-label">背景透明度</span>
+              <el-slider v-model="navOpacity" :min="0" :max="100" size="small"
+                @change="saveNavOpacity" />
+            </div>
+            <div class="ap-actions">
+              <el-button size="small" @click="pickNavBg">更换侧边栏背景</el-button>
+              <el-button size="small" @click="resetNavBg">恢复默认背景</el-button>
+            </div>
+            <div class="ap-actions">
+              <el-button size="small" @click="pickLogo">更换 Logo</el-button>
+              <el-button size="small" @click="resetLogo">恢复默认 Logo</el-button>
+            </div>
+            <div class="ap-tip">宽度、透明度会自动记住；背景图与 Logo 保存后对所有人生效</div>
+          </div>
+        </el-popover>
         <el-popover v-model:visible="msgVisible" placement="bottom-end" :width="380" trigger="click"
           @show="loadMessages">
           <template #reference>
@@ -96,20 +137,154 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Expand, Fold, Setting } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import IcpFooter from '@/components/IcpFooter.vue'
 import {
   changeOwnPassword,
+  getAssetInfo,
   listMyNotifications,
   myUnreadCount,
+  publicAssetUrl,
   readAllMyNotifications,
-  readMyNotification
+  readMyNotification,
+  resetAsset,
+  uploadAsset
 } from '@/api'
 import type { MyNotification } from '@/api/types'
 
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+
+/* ---------------- 平台名称 / 侧边栏外观 ---------------- */
+
+/** 平台全称：侧边栏顶部与各处标题统一用这个（2026-12-02 甲方要求）。 */
+const PLATFORM_NAME = '粮储黑龙江局二三五处安全管理智慧平台'
+
+const NAV_WIDTH_KEY = 'ui.nav-width'
+const NAV_OPACITY_KEY = 'ui.nav-opacity'
+const NAV_COLLAPSED_KEY = 'ui.nav-collapsed'
+
+const navWidth = ref(Number(localStorage.getItem(NAV_WIDTH_KEY)) || 210)
+const navOpacity = ref(localStorage.getItem(NAV_OPACITY_KEY) === null
+  ? 92 : Number(localStorage.getItem(NAV_OPACITY_KEY)))
+const collapsed = ref(localStorage.getItem(NAV_COLLAPSED_KEY) === '1')
+const appearanceVisible = ref(false)
+const logoUrl = ref('')
+const navBgUrl = ref('')
+const logoInput = ref<HTMLInputElement>()
+const navBgInput = ref<HTMLInputElement>()
+
+const navStyle = computed(() => ({
+  backgroundColor: `rgba(31, 45, 61, ${navOpacity.value / 100})`,
+  backgroundImage: navBgUrl.value ? `url('${navBgUrl.value}')` : undefined,
+  backgroundSize: 'cover',
+  backgroundPosition: 'center'
+}))
+
+function saveNavWidth() {
+  localStorage.setItem(NAV_WIDTH_KEY, String(navWidth.value))
+}
+
+function saveNavOpacity() {
+  localStorage.setItem(NAV_OPACITY_KEY, String(navOpacity.value))
+}
+
+function toggleCollapse() {
+  collapsed.value = !collapsed.value
+  localStorage.setItem(NAV_COLLAPSED_KEY, collapsed.value ? '1' : '0')
+}
+
+/** 拖动右侧分隔条调整宽度，松手即保存。 */
+function startResize(e: MouseEvent) {
+  const startX = e.clientX
+  const startW = navWidth.value
+  const onMove = (ev: MouseEvent) => {
+    navWidth.value = Math.min(360, Math.max(160, startW + (ev.clientX - startX)))
+  }
+  const onUp = () => {
+    saveNavWidth()
+    window.removeEventListener('mousemove', onMove)
+    window.removeEventListener('mouseup', onUp)
+  }
+  window.addEventListener('mousemove', onMove)
+  window.addEventListener('mouseup', onUp)
+}
+
+async function loadAssets() {
+  try {
+    const [logo, nav] = await Promise.all([getAssetInfo('logo'), getAssetInfo('nav-bg')])
+    logoUrl.value = logo.configured ? publicAssetUrl('logo', logo.version) : ''
+    navBgUrl.value = nav.configured ? publicAssetUrl('nav-bg', nav.version) : ''
+  } catch {
+    // 未配置或无权限都不影响使用默认样式
+  }
+}
+
+function pickLogo() {
+  logoInput.value?.click()
+}
+
+function pickNavBg() {
+  navBgInput.value?.click()
+}
+
+function readBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.onerror = () => reject(new Error('读取图片失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+async function uploadSlot(input: HTMLInputElement | undefined, slot: 'logo' | 'nav-bg') {
+  const file = input?.files?.[0]
+  if (input) {
+    input.value = ''
+  }
+  if (!file) {
+    return
+  }
+  if (file.size > 4 * 1024 * 1024) {
+    ElMessage.warning('图片不能超过 4MB')
+    return
+  }
+  try {
+    const base64 = await readBase64(file)
+    const info = await uploadAsset(slot, file.type || 'image/jpeg', base64)
+    const url = publicAssetUrl(slot, info.version || String(Date.now()))
+    if (slot === 'logo') {
+      logoUrl.value = url
+    } else {
+      navBgUrl.value = url
+    }
+    ElMessage.success('已更换，刷新页面也生效')
+  } catch (error) {
+    ElMessage.error((error as Error).message || '上传失败')
+  }
+}
+
+function onLogoPicked(e: Event) {
+  void uploadSlot(e.target as HTMLInputElement, 'logo')
+}
+
+function onNavBgPicked(e: Event) {
+  void uploadSlot(e.target as HTMLInputElement, 'nav-bg')
+}
+
+async function resetLogo() {
+  await resetAsset('logo')
+  logoUrl.value = ''
+  ElMessage.success('已恢复默认 Logo')
+}
+
+async function resetNavBg() {
+  await resetAsset('nav-bg')
+  navBgUrl.value = ''
+  ElMessage.success('已恢复默认背景')
+}
 
 interface MenuItem {
   path: string
@@ -268,6 +443,7 @@ async function openMessage(message: MyNotification) {
 
 onMounted(() => {
   loadUnread()
+  void loadAssets()
   unreadTimer = window.setInterval(loadUnread, 60_000)
 })
 
@@ -319,27 +495,140 @@ async function submitPassword() {
 }
 
 .aside {
-  background: #1f2d3d;
+  position: relative;
   overflow: hidden;
+  /* 毛玻璃：背景图 + 半透明底色，模糊下层内容 */
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  transition: width 0.12s ease;
 }
 
 .logo {
-  height: 56px;
-  line-height: 56px;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 8px;
+  min-height: 64px;
   color: #fff;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 1px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+}
+
+.logo.small {
+  padding: 10px 4px;
+}
+
+.logo-img {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  object-fit: contain;
+  background: rgba(255, 255, 255, 0.9);
+  flex: none;
+}
+
+.logo-text {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.5px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+
+.nav-menu {
+  border-right: none;
+  background: transparent !important;
+}
+
+/* 菜单项本身也半透明，才能透出背景图 */
+.nav-menu :deep(.el-menu-item),
+.nav-menu :deep(.el-sub-menu__title) {
+  background-color: rgba(0, 0, 0, 0.08);
+}
+
+.nav-menu :deep(.el-menu-item:hover),
+.nav-menu :deep(.el-sub-menu__title:hover) {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.nav-resizer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 10;
+}
+
+.nav-resizer:hover {
+  background: rgba(64, 158, 255, 0.5);
+}
+
+.hidden-file {
+  display: none;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px;
+  cursor: pointer;
+  color: #606266;
+}
+
+.icon-btn:hover {
+  color: #409eff;
+}
+
+.appearance .ap-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.appearance .ap-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.appearance .ap-label {
+  width: 84px;
+  font-size: 13px;
+  color: #606266;
+  flex: none;
+}
+
+.appearance .ap-row :deep(.el-slider) {
+  flex: 1;
+}
+
+.appearance .ap-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.appearance .ap-tip {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.5;
 }
 
 .header {
   display: flex;
   align-items: center;
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
   height: 56px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.6);
+  /* 毛玻璃顶栏 */
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(12px) saturate(1.3);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
 }
 
 .page-title {
