@@ -257,6 +257,10 @@ function restoreLastForm() {
   if (text(saved.startTime)) form.startTime = text(saved.startTime)
   if (text(saved.endTime)) form.endTime = text(saved.endTime)
   if (text(saved.endDate)) form.endDate = text(saved.endDate)
+  // 来访区域是必填项，不一起带出来的话每次都要重选
+  if (typeof saved.areaId === 'number') form.areaId = saved.areaId
+  // 结束日期只在跨天时有意义：上次填的已早于今天就直接丢弃，否则提交会被校验拦住
+  if (form.endDate && form.endDate < form.date) form.endDate = ''
   if (Array.isArray(saved.mates)) {
     mates.value = saved.mates
       .filter((m: unknown) => !!m && typeof (m as Mate).name === 'string')
