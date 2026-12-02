@@ -149,10 +149,9 @@ public class AdminTrafficController {
         response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
         StringBuilder sb = new StringBuilder();
         sb.append('\ufeff');
-        sb.append("日期,人员编号,姓名,类型,部门,通行方式,最早进入,最晚出去,进次数,出次数,总次数\r\n");
+        sb.append("日期,姓名,类型,部门,通行方式,最早进入,最晚出去,进次数,出次数,总次数\r\n");
         for (Map<String, Object> row : rows) {
             sb.append(csv(String.valueOf(row.get("day")))).append(',')
-                    .append(csv(String.valueOf(row.get("personNo")))).append(',')
                     .append(csv(String.valueOf(row.get("personName")))).append(',')
                     .append(csv(String.valueOf(row.get("personTypeText")))).append(',')
                     .append(csv(String.valueOf(row.get("deptName")))).append(',')

@@ -22,7 +22,7 @@
         <el-option label="行人" value="PEDESTRIAN" />
         <el-option label="车辆" value="VEHICLE" />
       </el-select>
-      <el-input v-model="query.keyword" placeholder="姓名 / 人员编号" clearable style="width: 170px"
+      <el-input v-model="query.keyword" placeholder="姓名" clearable style="width: 170px"
         @keyup.enter="search" />
       <el-button type="primary" @click="search">查询</el-button>
       <el-button :icon="Refresh" @click="load">刷新</el-button>
@@ -34,7 +34,6 @@
     <el-table v-loading="loading" :data="rows" border stripe>
       <el-table-column prop="day" label="日期" width="110"  sortable />
       <el-table-column prop="personName" label="姓名" width="110"  sortable />
-      <el-table-column prop="personNo" label="人员编号" width="140"  sortable />
       <el-table-column label="人员类型" width="95">
         <template #default="{ row }">
           <el-tag :type="row.personType === 'EMPLOYEE' ? 'primary' : 'success'" size="small">
@@ -87,7 +86,7 @@
           <el-option label="放行" :value="1" />
           <el-option label="拒绝" :value="0" />
         </el-select>
-        <el-input v-model="vehKeyword" placeholder="车牌 / 姓名 / 人员编号" clearable
+        <el-input v-model="vehKeyword" placeholder="车牌 / 姓名" clearable
           style="width: 200px" @keyup.enter="searchVehicle" />
         <el-button type="primary" @click="searchVehicle">查询</el-button>
         <el-button :icon="Refresh" @click="loadVehicle">刷新</el-button>
@@ -112,11 +111,6 @@
               </el-tag>
             </template>
             <el-tag v-else type="info" size="small" effect="plain">{{ row.matchedTypeText }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="人员编号" width="140">
-          <template #default="{ row }">
-            <span :class="{ 'text-muted': !row.personNo }">{{ row.personNo || '-' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="门点" width="140">
@@ -163,7 +157,7 @@
       <div class="toolbar">
         <el-date-picker v-model="denyRange" type="daterange" value-format="YYYY-MM-DD"
           start-placeholder="开始日期" end-placeholder="结束日期" style="width: 240px" />
-        <el-input v-model="denyKeyword" placeholder="姓名 / 人员编号 / 证件号" clearable
+        <el-input v-model="denyKeyword" placeholder="姓名 / 证件号" clearable
           style="width: 200px" @keyup.enter="loadDenied" />
         <el-button type="primary" @click="loadDenied">查询</el-button>
         <el-button :icon="Refresh" @click="loadDenied">刷新</el-button>
@@ -183,8 +177,7 @@
         <el-table-column prop="identifyTypeText" label="识别方式" width="95"  sortable />
         <el-table-column prop="personName" label="姓名" width="110"  sortable />
         <el-table-column prop="idCardMask" label="证件号" width="150"  sortable />
-        <el-table-column prop="personNo" label="人员编号" width="130"  sortable />
-        <el-table-column label="原因" min-width="150">
+          <el-table-column label="原因" min-width="150">
           <template #default="{ row }">
             <el-tag v-if="row.failReason" type="danger" size="small" effect="plain">
               {{ row.failReason }}
@@ -347,7 +340,7 @@ const loading = ref(false)
 const exporting = ref(false)
 const exportVisible = ref(false)
 /** 与后端导出表头一致 */
-const exportColumns = ['日期', '人员编号', '姓名', '类型', '部门', '通行方式', '最早进入', '最晚出去',
+const exportColumns = ['日期', '姓名', '类型', '部门', '通行方式', '最早进入', '最晚出去',
   '进次数', '出次数', '总次数']
 const rows = ref<TrafficRow[]>([])
 const total = ref(0)
