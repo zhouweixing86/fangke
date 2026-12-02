@@ -127,8 +127,9 @@ public class AppointmentService {
         appointment.setVisitorType(v.visitorType);
         appointment.setPurpose(v.purpose);
         appointment.setAreaId(v.areaId);
-        // 整改第 2 项：区域 → 主责部门，审批时按该部门的模板路由（没绑部门就回退全单位模板）
-        appointment.setDeptId(areaLookup.deptIdOf(v.areaId));
+        appointment.setCauseId(v.causeId);
+        // 整改（2026-12-02）：审批部门改由「来访事由」决定，区域不再绑部门
+        appointment.setDeptId(v.causeId == null ? null : areaLookup.causeDeptIdOf(v.causeId));
         appointment.setCompany(v.company);
         appointment.setPosition(v.position);
         appointment.setPeriod(v.period);
@@ -239,9 +240,10 @@ public class AppointmentService {
     @Transactional
     public void cancel(String appointmentNo, String reason) {
         Appointment a = getByNo(appointmentNo);
-        if (a.getStatus() != Appointment.PENDING_L1 && a.getStatus() != Appointment.PENDING_L2) {
+        if (a.getStatus() != Appointment.PENDING_L1 && a.getStatus() != Appointment.PENDING_L2
+                && a.getStatus() != Appointment.APPROVED) {
             throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED,
-                    "当前状态（" + Appointment.statusText(a.getStatus()) + "）不能撤回");
+                    "当前状态（" + Appointment.statusText(a.getStatus()) + "）不能取消");
         }
         a.setStatus(Appointment.WITHDRAWN);
         a.setCancelReason(trimToNull(reason));
@@ -257,7 +259,7 @@ public class AppointmentService {
                              String purpose, String company, String position, int period, String plateNo,
                              LocalDate date, LocalTime startTime,
                              LocalTime endTime, List<AppointmentCreateRequest.MateInfo> mates,
-                             String consentVersion, Long areaId, LocalDate endDate) {
+                             String consentVersion, Long areaId, LocalDate endDate, Long causeId) {
     }
 
     private Validated validate(AppointmentCreateRequest request, int source) {
@@ -398,7 +400,7 @@ public class AppointmentService {
         }
         return new Validated(name, idCard, visitorPhone, visitPhone, visitEmployeeId, visitorType,
                 trimToNull(purpose), company, position, period, trimToNull(plateNo), date,
-                startTime, endTime, normalizedMates, consentVersion, areaId, endDate);
+                startTime, endTime, normalizedMates, consentVersion, areaId, endDate, request.causeId());
     }
 
     private AppointmentView toView(Appointment a, Visitor visitor) {

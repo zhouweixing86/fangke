@@ -5,8 +5,6 @@
         <div v-if="!editing" class="doc-title">{{ data?.title || DEFAULT_TITLE }}</div>
         <el-input v-else v-model="form.title" class="title-input" maxlength="64" show-word-limit
           :placeholder="`留空则使用默认标题：${DEFAULT_TITLE}`" />
-        <el-input v-if="editing" v-model="form.footer" class="title-input" type="textarea" :rows="2"
-          maxlength="200" show-word-limit placeholder="底部提示语（留空恢复默认）" style="margin-top: 8px" />
         <div class="doc-sub">更新日期 {{ data?.updatedAt || '-' }}　·　共 {{ rows.length }} 条</div>
       </div>
 
@@ -52,8 +50,14 @@
         <div v-if="!rows.length" class="empty">暂无内容，点「添加一条」</div>
       </div>
 
-      <div class="doc-foot">
+      <div v-if="!editing" class="doc-foot">
         {{ data?.footer || DEFAULT_FOOTER }}
+      </div>
+      <!-- 底部提示语就在这里改：之前只在标题下方放输入框，容易被忽略 -->
+      <div v-else class="doc-foot">
+        <div class="foot-label">底部提示语（留空恢复默认）</div>
+        <el-input v-model="form.footer" class="title-input" type="textarea" :rows="2" maxlength="200"
+          show-word-limit placeholder="进入厂区作业前请逐条确认，违反者按本单位安全管理规定处理。" />
       </div>
       <div class="doc-foot muted">
         本页内容与小程序「安全作业“十个必须”」同源，由管理端维护。

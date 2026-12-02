@@ -68,7 +68,8 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
                     rs.getString("purpose"),
                     rs.getTimestamp("start_time").toLocalDateTime(),
                     rs.getTimestamp("end_time").toLocalDateTime(),
-                    rs.getTimestamp("created_at").toLocalDateTime());
+                    rs.getTimestamp("created_at").toLocalDateTime(),
+                    rs.getString("dept_name"));
 
     public JdbcApprovalTaskRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -149,11 +150,12 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
     public List<TodoRow> findTodo(Long assigneeId, int offset, int limit) {
         return jdbc.query("""
                         SELECT t.id AS task_id, t.level, t.node_name, a.id AS appointment_id, a.appointment_no,
-                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time,
+                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time, d.dept_name,
                                t.created_at
                         FROM approval_task t
                         JOIN appointment a ON a.id = t.appointment_id
                         LEFT JOIN visitor v ON v.id = a.visitor_id
+                        LEFT JOIN dept d ON d.id = a.dept_id
                         WHERE t.assignee_id = ? AND t.status = 1 AND t.assignee_type = 1
                         ORDER BY t.created_at
                         LIMIT ? OFFSET ?
@@ -173,11 +175,12 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
         args.add(offset);
         return jdbc.query("""
                         SELECT t.id AS task_id, t.level, t.node_name, a.id AS appointment_id, a.appointment_no,
-                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time,
+                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time, d.dept_name,
                                t.created_at
                         FROM approval_task t
                         JOIN appointment a ON a.id = t.appointment_id
                         LEFT JOIN visitor v ON v.id = a.visitor_id
+                        LEFT JOIN dept d ON d.id = a.dept_id
                         WHERE t.status = 1 AND (
                             (t.assignee_type = 3 AND t.assignee_id = ?)
                             OR (t.assignee_type = 2 AND t.assignee_role IN (%s))
@@ -191,6 +194,15 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
     @Override
     public void updateStatus(Long id, int status) {
         jdbc.update("UPDATE approval_task SET status = ?, finished_at = NOW(3) WHERE id = ?", status, id);
+    }
+
+    @Override
+    public boolean claimPending(Long taskId, int status) {
+        // 只有仍处于「待处理(1)」时才改，重复提交第二次影响 0 行
+        int rows = jdbc.update(
+                "UPDATE approval_task SET status = ?, finished_at = NOW(3) WHERE id = ? AND status = 1",
+                status, taskId);
+        return rows > 0;
     }
 
     /* ---------------- 部门维度（部门二维码绑定后可见） ---------------- */
@@ -216,11 +228,12 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
         args.add(offset);
         return jdbc.query("""
                         SELECT t.id AS task_id, t.level, t.node_name, a.id AS appointment_id, a.appointment_no,
-                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time,
+                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time, d.dept_name,
                                t.created_at
                         FROM approval_task t
                         JOIN appointment a ON a.id = t.appointment_id
                         LEFT JOIN visitor v ON v.id = a.visitor_id
+                        LEFT JOIN dept d ON d.id = a.dept_id
                         WHERE t.status = 1 AND (%s)
                         ORDER BY t.created_at
                         LIMIT ? OFFSET ?
@@ -324,6 +337,7 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
                         JOIN approval_task t ON t.id = aa.task_id
                         JOIN appointment a ON a.id = aa.appointment_id
                         LEFT JOIN visitor v ON v.id = a.visitor_id
+                        LEFT JOIN dept d ON d.id = a.dept_id
                         """ + where + " ORDER BY aa.id DESC LIMIT ? OFFSET ?",
                 (rs, i) -> new DoneRow(
                         rs.getLong("task_id"),

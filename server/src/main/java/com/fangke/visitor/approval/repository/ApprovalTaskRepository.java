@@ -21,7 +21,9 @@ public interface ApprovalTaskRepository {
             String purpose,
             LocalDateTime startTime,
             LocalDateTime endTime,
-            LocalDateTime createdAt) {
+            LocalDateTime createdAt,
+            /** 审批科室（申请单所属部门的名称），小程序直接显示这个而不是节点名。 */
+            String deptName) {
     }
 
     long insert(ApprovalTask task);
@@ -68,6 +70,17 @@ public interface ApprovalTaskRepository {
     /** 该任务所属申请单的部门是否在给定部门集合内；默认 false。 */
     default boolean taskInDepts(Long taskId, List<Long> deptIds) {
         return false;
+    }
+
+    /**
+     * 抢占一条待办：只有还是「待处理」时才能改成目标状态。
+     *
+     * <p>双击/重放提交时第二次会更新 0 行，调用方据此拒绝重复处理，
+     * 从根上避免同一任务产生多条一模一样的审批记录。
+     */
+    default boolean claimPending(Long taskId, int status) {
+        updateStatus(taskId, status);
+        return true;
     }
 
     /** 「已审批」行（C-76）：微信审批人按 operator_id + operator_type 查自己处理过的任务。 */

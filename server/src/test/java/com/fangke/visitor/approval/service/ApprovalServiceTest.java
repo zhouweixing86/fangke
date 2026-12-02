@@ -468,7 +468,8 @@ class ApprovalServiceTest {
         };
 
         service = new ApprovalService(configRepo, templateRepo, taskRepo, actionRepo, appointmentRepo,
-                new FakeVisitorRepo(), adminUserRepo, notify, ccPort, dispatch, gateSelection, qrConfig, flowRepo);
+                new FakeVisitorRepo(), adminUserRepo, notify, ccPort, dispatch, gateSelection, qrConfig, flowRepo,
+                new com.fangke.visitor.employee.service.InMemoryDeptRepository());
 
         appointment = new Appointment();
         appointment.setAppointmentNo("A2026111600001");

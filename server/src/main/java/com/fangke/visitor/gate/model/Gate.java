@@ -12,7 +12,15 @@ public record Gate(Long id,
                    int gateType,
                    int status,
                    int sortNo,
-                   String remark) {
+                   String remark,
+                   /* 门点类型（手工输入）：为空时回退到 gateType 的默认文案 */
+                   String typeName) {
+
+    /** 兼容旧调用（没有手工类型）。 */
+    public Gate(Long id, String gateCode, String gateName, int gateType, int status, int sortNo,
+                String remark) {
+        this(id, gateCode, gateName, gateType, status, sortNo, remark, null);
+    }
 
     public static final int TYPE_MAIN = 1;
     public static final int TYPE_SIDE = 2;
@@ -39,6 +47,10 @@ public record Gate(Long id,
     }
 
     public String typeText() {
+        // 门点类型支持手工输入：填了就显示填的内容，没填回退到内置分类
+        if (typeName != null && !typeName.isBlank()) {
+            return typeName.trim();
+        }
         return typeText(gateType);
     }
 

@@ -116,9 +116,23 @@
         </view>
       </picker>
 
+      <!-- 来访事由：基础字典 CAUSE（决定审批部门），必选 -->
+      <picker v-if="causeOptions.length" :range="causeOptions" :value="causeIndex < 0 ? 0 : causeIndex"
+        @change="onCause">
+        <view class="row">
+          <text class="label required">来访事由</text>
+          <view class="row-value">
+            <text :class="form.causeId ? '' : 'ph'">
+              {{ form.causeId ? causeOptions[causeIndex] : '请选择' }}
+            </text>
+            <text class="arrow">›</text>
+          </view>
+        </view>
+      </picker>
+
       <view class="purpose">
-        <text class="label">具体事由</text>
-        <textarea v-model="form.purpose" class="textarea" maxlength="50" placeholder="请输入具体事由" />
+        <text class="label">具体说明</text>
+        <textarea v-model="form.purpose" class="textarea" maxlength="50" placeholder="选填，补充说明" />
         <text class="counter">{{ form.purpose.length }} / 50</text>
       </view>
 
@@ -205,6 +219,7 @@ const form = reactive({
   idCard: '',
   company: '',
   plateNo: '',
+  causeId: undefined as number | undefined,
   purpose: '',
   remark: '',
   areaId: undefined as number | undefined
@@ -223,6 +238,9 @@ const gateIndex = ref(0)
 const gateScope = computed(() => (gateIndex.value === 0 ? 2 : 1))
 const selectedGateIds = ref<number[]>([])
 
+const causes = ref<VisitDictOption[]>([])
+const causeOptions = computed(() => causes.value.map((c) => c.name))
+const causeIndex = ref(-1)
 const areas = ref<VisitDictOption[]>([])
 const areaOptions = computed(() => areas.value.map((a) => a.name))
 const areaIndex = ref(-1)
@@ -259,6 +277,7 @@ function restoreLastForm() {
   if (text(saved.endDate)) form.endDate = text(saved.endDate)
   // 来访区域是必填项，不一起带出来的话每次都要重选
   if (typeof saved.areaId === 'number') form.areaId = saved.areaId
+  if (typeof saved.causeId === 'number') form.causeId = saved.causeId
   // 结束日期只在跨天时有意义：上次填的已早于今天就直接丢弃，否则提交会被校验拦住
   if (form.endDate && form.endDate < form.date) form.endDate = ''
   if (Array.isArray(saved.mates)) {
@@ -283,6 +302,7 @@ function saveLastForm() {
     purpose: form.purpose,
     remark: form.remark,
     areaId: form.areaId,
+    causeId: form.causeId,
     mates: mates.value.map((m) => ({ name: m.name, phone: m.phone }))
   })
 }
@@ -333,6 +353,11 @@ function onGateScope(e: any) {
   gateIndex.value = Number(e.detail.value) || 0
 }
 
+function onCause(e: any) {
+  causeIndex.value = Number(e.detail.value) || 0
+  form.causeId = causes.value[causeIndex.value]?.id
+}
+
 function onArea(e: any) {
   areaIndex.value = Number(e.detail.value) || 0
   form.areaId = areas.value[areaIndex.value]?.id
@@ -380,6 +405,7 @@ async function submit() {
     return showToast('请至少选择一个门点')
   }
   if (areaOptions.value.length > 0 && !form.areaId) return showToast('请选择来访区域')
+  if (!form.causeId) return showToast('请选择来访事由')
 
   const useGates = gates.value.length > 1 && gateScope.value === 1
   submitting.value = true
@@ -391,6 +417,7 @@ async function submit() {
       purpose: form.purpose || undefined,
       remark: form.remark.trim() || undefined,
       areaId: form.areaId,
+      causeId: form.causeId,
       plateNo: form.plateNo || undefined,
       company: form.company.trim() || undefined,
       groupCount: mates.value.length > 0 ? mates.value.length + 1 : undefined,
@@ -449,6 +476,12 @@ onShow(async () => {
     const dict = await appDictOptions()
     applyVisitTypes((dict.VISITOR_TYPE ?? []).map((t) => t.name))
     areas.value = dict.AREA ?? []
+    causes.value = dict.CAUSE ?? []
+    if (form.causeId) {
+      const ci = causes.value.findIndex((c) => c.id === form.causeId)
+      causeIndex.value = ci
+      if (ci < 0) form.causeId = undefined
+    }
     // 回填上次选的区域：按 id 找回下标，区域被停用/删除时清空，避免提交非法值
     if (form.areaId) {
       const index = areas.value.findIndex((a) => a.id === form.areaId)

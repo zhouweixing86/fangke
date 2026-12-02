@@ -67,7 +67,9 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
     public static final int OPERATOR_APP_USER = 4;
 
     public record TodoView(long taskId, int level, String nodeName, String appointmentNo, String visitorName,
-                           String idCardMask, String purpose, String startTime, String endTime) {
+                           String idCardMask, String purpose, String startTime, String endTime,
+                           /** 审批科室：申请单所属部门名称（小程序直接显示它） */
+                           String deptName) {
     }
 
     /** 「已审批」列表行（微信端）。 */
@@ -100,7 +102,9 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
                              /** 随行人员：跟随申请人一次放行，不单独刷证（C-111） */
                              List<MateView> mates,
                              /** 本节点是否允许调整门点（模板节点配置） */
-                             boolean allowEditGates) {
+                             boolean allowEditGates,
+                             /** 审批科室：申请单所属部门名称（小程序显示这个） */
+                             String deptName) {
     }
 
     public record PassResult(String appointmentNo, int status, String statusText,
@@ -120,6 +124,7 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
     private final AppointmentGateService appointmentGateService;
     private final DeviceQrConfigService qrConfigService;
     private final AppointmentFlowRepository flowRepository;
+    private final com.fangke.visitor.employee.repository.DeptRepository deptRepository;
 
     public ApprovalService(ApprovalConfigRepository configRepository,
                            ApprovalTemplateRepository templateRepository,
@@ -133,7 +138,10 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
                            DispatchTrigger dispatchTrigger,
                            AppointmentGateService appointmentGateService,
                            DeviceQrConfigService qrConfigService,
-                           AppointmentFlowRepository flowRepository) {
+                           AppointmentFlowRepository flowRepository,
+                           /** 审批科室展示用：申请单所属部门的名称 */
+                           com.fangke.visitor.employee.repository.DeptRepository deptRepository) {
+        this.deptRepository = deptRepository;
         this.configRepository = configRepository;
         this.templateRepository = templateRepository;
         this.taskRepository = taskRepository;
@@ -316,6 +324,10 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
                               List<Long> approvedGateIds) {
         ApprovalTask task = requirePendingAdminTask(taskId,
                 operatorType == OPERATOR_APP_USER ? null : operatorId, roles, deptIds);
+        // 抢占式处理：双击/重放时第二次改不到行，直接拒绝，避免重复审批记录
+        if (!taskRepository.claimPending(taskId, ApprovalTask.STATUS_PASSED)) {
+            throw new BusinessException(ErrorCode.TASK_ALREADY_HANDLED, "该任务已处理");
+        }
         Appointment appointment = loadAppointment(task.appointmentId());
         ApprovalNode node = nodeOf(task);
         FlowNode flowNode = flowNodeOf(task);
@@ -330,7 +342,6 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
                 ? null : appointmentGateService.saveApproved(appointment, effectiveGates);
         actionRepository.insert(taskId, appointment.getId(), operatorId, operatorName, operatorType,
                 ACTION_PASS, null, trim(comment), gateSnapshot(approved));
-        taskRepository.updateStatus(taskId, ApprovalTask.STATUS_PASSED);
 
         List<ApprovalTask> pending = taskRepository.findPendingByAppointment(appointment.getId());
         boolean nodeDone = pending.stream().noneMatch(t -> sameNode(t, task));
@@ -419,11 +430,13 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
         }
         ApprovalTask task = requirePendingAdminTask(taskId,
                 operatorType == OPERATOR_APP_USER ? null : operatorId, roles, deptIds);
+        if (!taskRepository.claimPending(taskId, ApprovalTask.STATUS_REJECTED)) {
+            throw new BusinessException(ErrorCode.TASK_ALREADY_HANDLED, "该任务已处理");
+        }
         Appointment appointment = loadAppointment(task.appointmentId());
 
         actionRepository.insert(taskId, appointment.getId(), operatorId, operatorName, operatorType,
                 ACTION_REJECT, null, comment.trim(), null);
-        taskRepository.updateStatus(taskId, ApprovalTask.STATUS_REJECTED);
         taskRepository.invalidatePending(appointment.getId());
 
         appointment.setStatus(Appointment.REJECTED);
@@ -490,7 +503,7 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
         List<TodoView> list = rows.stream()
                 .map(r -> new TodoView(r.taskId(), r.level(), r.nodeName(), r.appointmentNo(), r.visitorName(),
                         r.idCardMask(), r.purpose(),
-                        DATETIME.format(r.startTime()), DATETIME.format(r.endTime())))
+                        DATETIME.format(r.startTime()), DATETIME.format(r.endTime()), r.deptName()))
                 .toList();
         return PageResult.of(taskRepository.countPendingByRoles(roles, adminUserId), safePage, safeSize, list);
     }
@@ -523,7 +536,8 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
                 deptIds, (safePage - 1) * safeSize, safeSize);
         List<TodoView> list = rows.stream()
                 .map(r -> new TodoView(r.taskId(), r.level(), r.nodeName(), r.appointmentNo(), r.visitorName(),
-                        r.idCardMask(), r.purpose(), DATETIME.format(r.startTime()), DATETIME.format(r.endTime())))
+                        r.idCardMask(), r.purpose(), DATETIME.format(r.startTime()), DATETIME.format(r.endTime()),
+                        r.deptName()))
                 .toList();
         return PageResult.of(taskRepository.countPendingByRolesAndDepts(roleCodes, null, deptIds),
                 safePage, safeSize, list);
@@ -615,11 +629,20 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
                 visitor == null ? "" : visitor.getIdCardMask(),
                 appointment.getVisitorType(), appointment.getPurpose(), appointment.getVisitPhoneMask(),
                 DATETIME.format(appointment.getStartTime()), DATETIME.format(appointment.getEndTime()),
-                gates, canAct, actions, mates, allowEditGates);
+                gates, canAct, actions, mates, allowEditGates, deptNameOf(appointment));
     }
 
-    private ApprovalTask requireExists(Long taskId) {
-        return taskRepository.findById(taskId)
+    /** 申请单所属部门名称；没配部门时返回空串（界面回退显示节点名）。 */
+    private String deptNameOf(Appointment appointment) {
+        if (appointment == null || appointment.getDeptId() == null || deptRepository == null) {
+            return "";
+        }
+        return deptRepository.findById(appointment.getDeptId())
+                .map(com.fangke.visitor.employee.repository.DeptRepository.Dept::name)
+                .orElse("");
+    }
+
+    private ApprovalTask requireExists(Long taskId) {        return taskRepository.findById(taskId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "审批任务不存在：" + taskId));
     }
 
@@ -641,7 +664,7 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
                 .map(t -> new TodoView(t.id(), t.level(), t.nodeName() == null ? "" : t.nodeName(),
                         appointmentRepository.findById(t.appointmentId())
                                 .map(Appointment::getAppointmentNo).orElse(""),
-                        "", "", "", "", ""))
+                        "", "", "", "", "", ""))
                 .toList();
     }
 

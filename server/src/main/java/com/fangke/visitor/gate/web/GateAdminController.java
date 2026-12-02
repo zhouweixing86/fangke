@@ -55,7 +55,7 @@ public class GateAdminController {
             throw new BusinessException(ErrorCode.PARAM_MISSING, "请求体不能为空");
         }
         long id = gateService.create(request.gateCode(), request.gateName(),
-                request.gateType(), request.sortNo(), request.remark());
+                request.gateType(), request.sortNo(), request.remark(), request.typeName());
         return ApiResponse.ok(toView(gateService.find(id).orElseThrow()));
     }
 
@@ -65,7 +65,8 @@ public class GateAdminController {
         if (request == null) {
             throw new BusinessException(ErrorCode.PARAM_MISSING, "请求体不能为空");
         }
-        gateService.update(id, request.gateName(), request.gateType(), request.sortNo(), request.remark());
+        gateService.update(id, request.gateName(), request.gateType(), request.sortNo(), request.remark(),
+                request.typeName());
         return ApiResponse.ok(toView(gateService.find(id).orElseThrow()));
     }
 
@@ -104,7 +105,7 @@ public class GateAdminController {
     /**
      * @param status 仅状态接口使用；创建忽略（新门点默认启用），编辑忽略（改状态走 /status）
      */
-    public record GateRequest(String gateCode, String gateName, Integer gateType,
+    public record GateRequest(String gateCode, String gateName, Integer gateType, String typeName,
                               Integer sortNo, String remark, Integer status) {
     }
 }

@@ -102,6 +102,18 @@ public class VisitRepository implements AreaLookup, VisitorTypeLookup {
         return findDeptIdByArea(areaId).orElse(null);
     }
 
+    /** 事由 → 审批部门（2026-12-02 起由事由决定责任科室）。 */
+    @Override
+    public Long causeDeptIdOf(Long causeId) {
+        if (causeId == null) {
+            return null;
+        }
+        return findDict(causeId)
+                .filter(d -> VisitDict.TYPE_CAUSE.equals(d.dictType()))
+                .map(VisitDict::deptId)
+                .orElse(null);
+    }
+
     @Override
     public Optional<String> areaName(Long areaId) {
         if (areaId == null) {

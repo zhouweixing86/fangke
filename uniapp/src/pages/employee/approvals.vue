@@ -56,7 +56,7 @@
       <view v-for="item in rows" :key="item.taskId" class="item" @click="open(item)">
         <view class="item-head">
           <text class="visitor">{{ item.visitorName || '访客' }}</text>
-          <text class="node">{{ item.nodeName || ('第 ' + item.level + ' 级') }}</text>
+          <text class="node">{{ item.deptName || item.nodeName || ('第 ' + item.level + ' 级') }}</text>
         </view>
         <view class="line">单号：{{ item.appointmentNo || '-' }}</view>
         <view class="line">事由：{{ item.purpose || '-' }}</view>

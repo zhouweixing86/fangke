@@ -48,17 +48,20 @@ public class AppVisitorController {
     private final EmployeeRepository employeeRepository;
     private final DeptService deptService;
     private final CryptoService crypto;
+    private final com.fangke.visitor.wxbind.repository.WxBindingRepository wxBindingRepository;
 
     public AppVisitorController(AppointmentService appointmentService, VisitorService visitorService,
                                 AppointmentRepository appointmentRepository,
                                 EmployeeRepository employeeRepository, DeptService deptService,
-                                CryptoService crypto) {
+                                CryptoService crypto,
+                                com.fangke.visitor.wxbind.repository.WxBindingRepository wxBindingRepository) {
         this.appointmentService = appointmentService;
         this.visitorService = visitorService;
         this.appointmentRepository = appointmentRepository;
         this.employeeRepository = employeeRepository;
         this.deptService = deptService;
         this.crypto = crypto;
+        this.wxBindingRepository = wxBindingRepository;
     }
 
     /**
@@ -162,16 +165,44 @@ public class AppVisitorController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest http) {
-        // 整改第 19 项：不再要求先被授予访客身份；员工账号登录也能看自己的申请，
-        // 按登录手机号反查访客档案，还没提交过就是空列表（不再抛 403）
-        Long visitorId = AppAuthInterceptor.isVisitor(http)
-                ? AppAuthInterceptor.subjectId(http)
-                : visitorService.findIdByPhone(AppAuthInterceptor.phone(http));
+        // 整改第 19 项：不再要求先被授予访客身份；员工/微信登录也能看到自己的申请。
+        // 2026-12-02 修正：token 里的 sub 是脱敏手机号，按手机号查不到访客档案，改为
+        // 「先按本微信 openid 反查（提交预约时会绑 openid），再退回手机号」。
+        Long visitorId = resolveVisitorId(http);
         if (visitorId == null) {
             return ApiResponse.ok(PageResult.of(0, Math.max(page, 1), Math.max(size, 1),
                     java.util.List.<AppointmentView>of()));
         }
         return ApiResponse.ok(appointmentService.listByVisitor(visitorId, status, page, size));
+    }
+
+    /** 当前登录人对应的访客档案 id：访客身份直接用，员工/微信身份按 openid → 手机号反查。 */
+    private Long resolveVisitorId(HttpServletRequest http) {
+        if (AppAuthInterceptor.isVisitor(http)) {
+            return AppAuthInterceptor.subjectId(http);
+        }
+        Long bindId = AppAuthInterceptor.bindId(http);
+        if (bindId != null) {
+            String openid = wxBindingRepository.findById(bindId)
+                    .map(com.fangke.visitor.wxbind.repository.WxBindingRepository.Binding::openid)
+                    .orElse(null);
+            Long byOpenid = visitorService.findIdByOpenid(openid);
+            if (byOpenid != null) {
+                return byOpenid;
+            }
+        }
+        // 员工身份：用员工档案的手机号 HMAC 反查（token 里的手机号是脱敏值，不能直接用）
+        Long subjectId = AppAuthInterceptor.subjectId(http);
+        if (subjectId != null) {
+            var employee = employeeRepository.findById(subjectId).orElse(null);
+            if (employee != null) {
+                Long byPhone = visitorService.findIdByPhoneHmac(employee.getPhoneHmac());
+                if (byPhone != null) {
+                    return byPhone;
+                }
+            }
+        }
+        return visitorService.findIdByPhone(AppAuthInterceptor.phone(http));
     }
 
     @GetMapping("/appointment/{appointmentNo}")
@@ -198,7 +229,9 @@ public class AppVisitorController {
                         "预约单不存在：" + appointmentNo));
         Long subjectId = AppAuthInterceptor.subjectId(request);
         boolean owner = java.util.Objects.equals(appointment.getVisitorId(), subjectId)
-                || java.util.Objects.equals(appointment.getVisitEmployeeId(), subjectId);
+                || java.util.Objects.equals(appointment.getVisitEmployeeId(), subjectId)
+                // 员工/微信身份提交的单：按 openid 反查到的访客档案归属
+                || java.util.Objects.equals(appointment.getVisitorId(), resolveVisitorId(request));
         if (!owner) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能查看自己的预约");
         }

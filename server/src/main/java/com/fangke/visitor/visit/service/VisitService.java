@@ -76,17 +76,17 @@ public class VisitService {
     }
 
     /**
-     * 区域必须绑主责部门（整改第 22 项）。
+     * 来访事由必须选审批部门（2026-12-02 调整）。
      *
-     * <p>审批路由是「区域 → 主责部门 → 该部门审批配置」，区域没有部门时新申请找不到审批人，
-     * 单子会一直卡在待审批，所以在保存这一步就拦住。
+     * <p>审批路由是「来访事由 → 审批部门 → 该部门审批配置」，事由没有部门时新申请找不到审批人，
+     * 单子会一直卡在待审批，所以保存这一步就拦住。区域不再绑部门。
      */
     private Long requireAreaDept(String type, Long deptId) {
-        if (!VisitDict.TYPE_AREA.equals(type)) {
+        if (!VisitDict.TYPE_CAUSE.equals(type)) {
             return null;
         }
         if (deptId == null) {
-            throw new BusinessException(ErrorCode.PARAM_MISSING, "来访区域必须选择主责部门");
+            throw new BusinessException(ErrorCode.PARAM_MISSING, "来访事由必须选择审批部门");
         }
         if (deptRepository.findById(deptId).isEmpty()) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "部门不存在：" + deptId);

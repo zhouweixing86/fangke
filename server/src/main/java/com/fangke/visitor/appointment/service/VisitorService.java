@@ -94,8 +94,23 @@ public class VisitorService {
         return visitor;
     }
 
-    /**
-     * 按登录手机号反查访客档案（整改第 19 项）。
+    /** 按 openid 反查访客档案（2026-12-02：token 里的手机号是脱敏值，用它查不到人）。 */
+    public Long findIdByOpenid(String openid) {
+        if (openid == null || openid.isBlank()) {
+            return null;
+        }
+        return repository.findByWxOpenid(openid).map(Visitor::getId).orElse(null);
+    }
+
+    /** 按手机号 HMAC 反查访客档案（员工档案里存的就是 HMAC，可直接用）。 */
+    public Long findIdByPhoneHmac(String phoneHmac) {
+        if (phoneHmac == null || phoneHmac.isBlank()) {
+            return null;
+        }
+        return repository.findByPhoneHmac(phoneHmac).map(Visitor::getId).orElse(null);
+    }
+
+    /** 按登录手机号反查访客档案（整改第 19 项）。
      *
      * <p>账号默认可申请，「我的预约」不再要求先被授予访客身份：查不到档案说明还没提交过预约，
      * 返回 null 由调用方给空列表。

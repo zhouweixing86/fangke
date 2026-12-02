@@ -131,8 +131,15 @@ public class GateService {
 
     /* ---------------- 维护 ---------------- */
 
+    /** 兼容旧调用（不带手工输入的门点类型）。 */
     @Transactional
     public long create(String gateCode, String gateName, Integer gateType, Integer sortNo, String remark) {
+        return create(gateCode, gateName, gateType, sortNo, remark, null);
+    }
+
+    @Transactional
+    public long create(String gateCode, String gateName, Integer gateType, Integer sortNo, String remark,
+                       String typeName) {
         // 门点编码不再由界面填写（整改第 8 项）：留空时后台生成内部编码，设备对接仍按编码走
         String code = gateCode == null || gateCode.isBlank() ? gateRepository.nextCode() : normalizeCode(gateCode);
         if (code == null || code.isBlank()) {
@@ -145,14 +152,22 @@ public class GateService {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "门点编码已存在：" + code);
         }
         Gate gate = new Gate(null, code, requireName(gateName), requireType(gateType),
-                Gate.STATUS_ENABLED, sortNo == null ? 0 : sortNo, trimToNull(remark));
+                Gate.STATUS_ENABLED, sortNo == null ? 0 : sortNo, trimToNull(remark),
+                trimToNull(typeName));
         long id = gateRepository.insert(gate);
         log.info("新增门点 id={} code={} name={}", id, code, gate.gateName());
         return id;
     }
 
+    /** 兼容旧调用（不带手工输入的门点类型）。 */
     @Transactional
     public void update(Long id, String gateName, Integer gateType, Integer sortNo, String remark) {
+        update(id, gateName, gateType, sortNo, remark, null);
+    }
+
+    @Transactional
+    public void update(Long id, String gateName, Integer gateType, Integer sortNo, String remark,
+                       String typeName) {
         Gate existing = gateRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "门点不存在：" + id));
         if (existing.unassigned() && gateType != null && gateType != Gate.TYPE_UNASSIGNED) {
@@ -164,7 +179,8 @@ public class GateService {
                 gateType == null ? existing.gateType() : requireType(gateType, existing.unassigned()),
                 existing.status(),
                 sortNo == null ? existing.sortNo() : sortNo,
-                remark == null ? existing.remark() : trimToNull(remark));
+                remark == null ? existing.remark() : trimToNull(remark),
+                typeName == null ? existing.typeName() : trimToNull(typeName));
         gateRepository.update(updated);
         log.info("修改门点 id={} name={} type={}", id, updated.gateName(), updated.gateType());
     }

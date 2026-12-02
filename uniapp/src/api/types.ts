@@ -128,6 +128,8 @@ export interface TodoView {
   taskId: number
   level: number
   nodeName?: string
+  /** 审批科室（申请单所属部门名称）：列表直接显示它 */
+  deptName?: string
   appointmentNo: string
   visitorName: string
   idCardMask: string
@@ -183,6 +185,8 @@ export interface ApprovalDetail {
   taskId: number
   level: number
   nodeName?: string
+  /** 审批科室（申请单所属部门名称） */
+  deptName?: string
   status: number
   statusText: string
   appointmentNo: string

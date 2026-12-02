@@ -51,11 +51,7 @@
           <el-input v-model="form.gateName" placeholder="如 东门（访客通道）" />
         </el-form-item>
         <el-form-item label="门点类型">
-          <el-select v-model="form.gateType" style="width: 100%">
-            <el-option :value="1" label="大门" />
-            <el-option :value="2" label="侧门" />
-            <el-option :value="3" label="车库门" />
-          </el-select>
+          <el-input v-model="form.typeName" maxlength="32" placeholder="手动输入，如 大门 / 人行通道 / 车库门" />
         </el-form-item>
         <el-form-item label="显示顺序">
           <el-input-number v-model="form.sortNo" :min="0" :max="9999" />
@@ -90,6 +86,7 @@ const editingId = ref<number | null>(null)
 const form = ref({
   gateName: '',
   gateType: 1,
+  typeName: '',
   sortNo: 0,
   remark: ''
 })
@@ -106,7 +103,7 @@ async function load() {
 function openCreate() {
   editing.value = false
   editingId.value = null
-  form.value = { gateName: '', gateType: 1, sortNo: 0, remark: '' }
+  form.value = { gateName: '', gateType: 1, typeName: '', sortNo: 0, remark: '' }
   dialogVisible.value = true
 }
 
@@ -116,6 +113,7 @@ function openEdit(row: GateRow) {
   form.value = {
     gateName: row.gateName,
     gateType: row.gateType,
+    typeName: row.gateTypeText || '',
     sortNo: row.sortNo,
     remark: row.remark
   }
@@ -133,6 +131,7 @@ async function submit() {
       await updateGate(editingId.value, {
         gateName: form.value.gateName,
         gateType: form.value.gateType,
+        typeName: form.value.typeName,
         sortNo: form.value.sortNo,
         remark: form.value.remark
       })

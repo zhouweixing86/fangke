@@ -16,7 +16,7 @@
 
     <el-table v-loading="loading" :data="rows" border stripe>
       <el-table-column prop="name" :label="currentTab.label" min-width="160"  sortable />
-      <el-table-column v-if="activeTab === 'AREA'" label="主责部门" min-width="180">
+      <el-table-column v-if="activeTab === 'CAUSE'" label="审批部门" min-width="180">
         <template #default="{ row }">
           <el-tag v-if="row.deptName" size="small" type="info">{{ row.deptName }}</el-tag>
           <el-tag v-else size="small" type="danger">未绑定（无法提交申请）</el-tag>
@@ -46,11 +46,11 @@
         <el-form-item label="排序">
           <el-input-number v-model="form.sort" :min="0" :max="9999" />
         </el-form-item>
-        <el-form-item v-if="activeTab === 'AREA'" label="主责部门" required>
-          <el-select v-model="form.deptId" placeholder="该区域由哪个部门审批" style="width: 100%">
+        <el-form-item v-if="activeTab === 'CAUSE'" label="审批部门" required>
+          <el-select v-model="form.deptId" placeholder="该事由由哪个部门审批" style="width: 100%">
             <el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" />
           </el-select>
-          <div class="text-muted">访客选了这个区域，申请就按该部门走审批；一个区域只能绑一个部门</div>
+          <div class="text-muted">访客选了这个事由，申请就按该部门走审批；一个事由一个部门</div>
         </el-form-item>
         <el-form-item label="状态">
           <el-switch v-model="form.enabled" active-text="启用" inactive-text="停用" />
@@ -139,8 +139,8 @@ async function save() {
     ElMessage.warning('请填写名称')
     return
   }
-  if (activeTab.value === 'AREA' && !form.deptId) {
-    ElMessage.warning('来访区域必须选择主责部门')
+  if (activeTab.value === 'CAUSE' && !form.deptId) {
+    ElMessage.warning('来访事由必须选择审批部门')
     return
   }
   saving.value = true
@@ -151,7 +151,7 @@ async function save() {
       sort: form.sort,
       status: form.enabled ? 1 : 0,
       remark: form.remark || undefined,
-      deptId: activeTab.value === 'AREA' ? form.deptId : undefined
+      deptId: activeTab.value === 'CAUSE' ? form.deptId : undefined
     }
     if (form.id) {
       await updateVisitDict(form.id, payload)

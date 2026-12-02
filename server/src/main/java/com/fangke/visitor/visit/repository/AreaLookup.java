@@ -18,4 +18,13 @@ public interface AreaLookup {
     default Long deptIdOf(Long areaId) {
         return null;
     }
+
+    /**
+     * 来访事由绑定的审批部门（2026-12-02 调整）：由「事由」决定责任科室。
+     *
+     * <p>默认返回 null，测试替身可忽略。
+     */
+    default Long causeDeptIdOf(Long causeId) {
+        return null;
+    }
 }
