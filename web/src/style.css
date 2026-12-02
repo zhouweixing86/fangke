@@ -19,14 +19,31 @@ body {
 }
 
 .page-card {
-  /* 毛玻璃卡片（2026-12-02）：半透明白 + 背景模糊 */
+  /* 半透明卡片：这里**不能**加 backdrop-filter —— 它会让内部的 el-dialog
+     以卡片为定位基准（fixed 变成相对卡片），列表只有一行时弹窗被压成一条。
+     模糊效果放在 ::before 上，既保留毛玻璃又不影响弹窗定位。 */
+  position: relative;
   background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(12px) saturate(1.2);
-  -webkit-backdrop-filter: blur(12px) saturate(1.2);
   border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 10px;
   padding: 16px;
   box-shadow: 0 6px 20px rgba(31, 45, 61, 0.08);
+}
+
+.page-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  backdrop-filter: blur(12px) saturate(1.2);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.page-card > * {
+  position: relative;
+  z-index: 1;
 }
 
 .toolbar {

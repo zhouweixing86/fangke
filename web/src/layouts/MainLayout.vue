@@ -801,7 +801,11 @@ async function submitPassword() {
 }
 
 .main {
-  background: #f5f7fa;
+  /* 透明：露出 body 的渐变底，毛玻璃才有层次 */
+  background: transparent;
   padding: 16px;
+  /* 内容再少也铺满可视区，避免只有一行数据时整块被压扁 */
+  min-height: calc(100vh - 56px);
+  box-sizing: border-box;
 }
 </style>
