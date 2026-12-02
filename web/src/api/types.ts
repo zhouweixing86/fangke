@@ -524,9 +524,13 @@ export interface VisitDict {
   sort: number
   status: number
   remark: string | null
-  /** 主责部门（仅来访区域 AREA 使用，整改第 22 项）：访客选该区域即按此部门走审批 */
+  /** 审批部门（仅来访事由 CAUSE 使用，可多选）：所选部门都能收到待办 */
   deptId?: number | null
   deptName?: string | null
+  /** 审批部门 id 集合（逗号分隔） */
+  deptIds?: string | null
+  /** 审批部门名称（多个用「、」连接） */
+  deptNames?: string | null
 }
 
 export interface VisitRegisterRow {

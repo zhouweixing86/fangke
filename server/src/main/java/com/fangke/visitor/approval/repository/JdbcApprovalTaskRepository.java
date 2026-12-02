@@ -256,10 +256,17 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
         sb.append(" OR (t.assignee_type = 2 AND t.assignee_role IN (").append(rolePlaceholders).append("))");
         args.addAll(safeRoles);
         if (deptIds != null && !deptIds.isEmpty()) {
-            String deptPlaceholders = String.join(",",
+            // 申请单可能绑定多个审批部门（事由多选）：用 FIND_IN_SET 匹配 dept_ids
+            for (Long deptId : deptIds) {
+                sb.append(" OR FIND_IN_SET(?, a.dept_ids)");
+                args.add(String.valueOf(deptId));
+            }
+            String rolePlaceholders2 = String.join(",",
                     java.util.Collections.nCopies(deptIds.size(), "?"));
-            sb.append(" OR a.dept_id IN (").append(deptPlaceholders).append(")");
-            args.addAll(deptIds);
+            sb.append(" OR t.assignee_role IN (").append(rolePlaceholders2).append(")");
+            for (Long deptId : deptIds) {
+                args.add("DEPT:" + deptId);
+            }
         }
         return sb.toString();
     }
@@ -271,13 +278,16 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
         }
         List<Object> args = new ArrayList<>();
         args.add(taskId);
-        args.addAll(deptIds);
-        String placeholders = String.join(",", java.util.Collections.nCopies(deptIds.size(), "?"));
+        StringBuilder where = new StringBuilder();
+        for (Long deptId : deptIds) {
+            where.append(where.length() == 0 ? "" : " OR ").append("FIND_IN_SET(?, a.dept_ids)");
+            args.add(String.valueOf(deptId));
+        }
         Long count = jdbc.queryForObject("""
                         SELECT COUNT(1) FROM approval_task t
                         JOIN appointment a ON a.id = t.appointment_id
-                        WHERE t.id = ? AND a.dept_id IN (%s)
-                        """.formatted(placeholders), Long.class, args.toArray());
+                        WHERE t.id = ? AND (%s)
+                        """.formatted(where), Long.class, args.toArray());
         return count != null && count > 0;
     }
 

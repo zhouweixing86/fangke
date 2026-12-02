@@ -18,7 +18,7 @@
       <el-table-column prop="name" :label="currentTab.label" min-width="160"  sortable />
       <el-table-column v-if="activeTab === 'CAUSE'" label="审批部门" min-width="180">
         <template #default="{ row }">
-          <el-tag v-if="row.deptName" size="small" type="info">{{ row.deptName }}</el-tag>
+          <el-tag v-if="row.deptNames || row.deptName" size="small" type="info">{{ row.deptNames || row.deptName }}</el-tag>
           <el-tag v-else size="small" type="danger">未绑定（无法提交申请）</el-tag>
         </template>
       </el-table-column>
@@ -47,10 +47,10 @@
           <el-input-number v-model="form.sort" :min="0" :max="9999" />
         </el-form-item>
         <el-form-item v-if="activeTab === 'CAUSE'" label="审批部门" required>
-          <el-select v-model="form.deptId" placeholder="该事由由哪个部门审批" style="width: 100%">
+          <el-select v-model="form.deptIds" multiple collapse-tags filterable placeholder="选择审批部门（可多选）" style="width: 100%">
             <el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" />
           </el-select>
-          <div class="text-muted">访客选了这个事由，申请就按该部门走审批；一个事由一个部门</div>
+          <div class="text-muted">访客选了这个事由，所选部门都能收到待办，任一部门通过即办结</div>
         </el-form-item>
         <el-form-item label="状态">
           <el-switch v-model="form.enabled" active-text="启用" inactive-text="停用" />
@@ -95,14 +95,14 @@ const form = reactive<{
   sort: number
   enabled: boolean
   remark: string
-  deptId: number | undefined
+  deptIds: number[]
 }>({
   id: null,
   name: '',
   sort: 0,
   enabled: true,
   remark: '',
-  deptId: undefined
+  deptIds: []
 })
 
 async function load() {
@@ -120,7 +120,7 @@ function openCreate() {
   form.sort = rows.value.length + 1
   form.enabled = true
   form.remark = ''
-  form.deptId = undefined
+  form.deptIds = []
   dialogVisible.value = true
 }
 
@@ -130,7 +130,7 @@ function openEdit(row: VisitDict) {
   form.sort = row.sort
   form.enabled = row.status === 1
   form.remark = row.remark ?? ''
-  form.deptId = row.deptId ?? undefined
+  form.deptIds = row.deptIds ? String(row.deptIds).split(',').filter((s) => s !== '').map((s) => Number(s)) : (row.deptId ? [row.deptId] : [])
   dialogVisible.value = true
 }
 
@@ -139,7 +139,7 @@ async function save() {
     ElMessage.warning('请填写名称')
     return
   }
-  if (activeTab.value === 'CAUSE' && !form.deptId) {
+  if (activeTab.value === 'CAUSE' && form.deptIds.length === 0) {
     ElMessage.warning('来访事由必须选择审批部门')
     return
   }
@@ -151,7 +151,7 @@ async function save() {
       sort: form.sort,
       status: form.enabled ? 1 : 0,
       remark: form.remark || undefined,
-      deptId: activeTab.value === 'CAUSE' ? form.deptId : undefined
+      deptIds: activeTab.value === 'CAUSE' ? form.deptIds : []
     }
     if (form.id) {
       await updateVisitDict(form.id, payload)
@@ -173,7 +173,7 @@ async function toggle(row: VisitDict) {
     sort: row.sort,
     status: next,
     remark: row.remark ?? undefined,
-    deptId: row.deptId ?? undefined
+    deptIds: row.deptIds ? String(row.deptIds).split(',').filter((s) => s !== '').map((s) => Number(s)) : (row.deptId ? [row.deptId] : [])
   })
   ElMessage.success(next === 1 ? '已启用' : '已停用')
   await load()

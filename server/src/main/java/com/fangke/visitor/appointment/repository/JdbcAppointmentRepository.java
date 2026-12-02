@@ -24,7 +24,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
 
     private static final String SELECT = """
             SELECT id, appointment_no, source, visitor_id, visit_employee_id, visit_phone_enc, visit_phone_mask,
-                   visitor_type, purpose, area_id, cause_id, dept_id, company, position, period, plate_no, department, remark,
+                   visitor_type, purpose, area_id, cause_id, dept_id, dept_ids, company, position, period, plate_no, department, remark,
                    gate_id, gate_scope,
                    start_time, end_time,
                    mate_mode, mate_count, qr_requested, qr_approved, qr_approved_by, qr_approved_at,
@@ -53,6 +53,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
             a.setCauseId(rs.wasNull() ? null : causeId);
             long deptId = rs.getLong("dept_id");
             a.setDeptId(rs.wasNull() ? null : deptId);
+            a.setDeptIds(rs.getString("dept_ids"));
             a.setCompany(rs.getString("company"));
             a.setPosition(rs.getString("position"));
             a.setPeriod(rs.getInt("period"));
@@ -100,12 +101,12 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
         jdbc.update(connection -> {
             PreparedStatement ps = connection.prepareStatement("""
                     INSERT INTO appointment (appointment_no, source, visitor_id, visit_employee_id,
-                    visit_phone_enc, visit_phone_mask, visitor_type, purpose, area_id, cause_id, dept_id, company, position, period,
+                    visit_phone_enc, visit_phone_mask, visitor_type, purpose, area_id, cause_id, dept_id, dept_ids, company, position, period,
                         plate_no, department, remark,
                         gate_id, gate_scope, start_time, end_time, mate_mode, mate_count,
                         qr_requested, qr_approved, qr_approved_by, qr_approved_at,
                         approval_level, status)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, Statement.RETURN_GENERATED_KEYS);
             int i = 1;
             ps.setString(i++, a.getAppointmentNo());
@@ -119,6 +120,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
             setNullableLong(ps, i++, a.getAreaId());
             setNullableLong(ps, i++, a.getCauseId());
             setNullableLong(ps, i++, a.getDeptId());
+            ps.setString(i++, a.getDeptIds());
             ps.setString(i++, a.getCompany());
             ps.setString(i++, a.getPosition());
             ps.setInt(i++, a.getPeriod());
@@ -150,7 +152,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     public void update(Appointment a) {
         jdbc.update("""
                         UPDATE appointment SET visit_employee_id = ?, visit_phone_enc = ?, visit_phone_mask = ?,
-                            visitor_type = ?, purpose = ?, area_id = ?, cause_id = ?, dept_id = ?, company = ?, position = ?, period = ?,
+                            visitor_type = ?, purpose = ?, area_id = ?, cause_id = ?, dept_id = ?, dept_ids = ?, company = ?, position = ?, period = ?,
                             plate_no = ?, department = ?, remark = ?,
                             start_time = ?, end_time = ?, mate_mode = ?, mate_count = ?,
                             qr_requested = ?, qr_approved = ?, qr_approved_by = ?, qr_approved_at = ?,
@@ -159,7 +161,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
                         WHERE id = ?
                         """,
                 a.getVisitEmployeeId(), a.getVisitPhoneEnc(), a.getVisitPhoneMask(),
-                a.getVisitorType(), a.getPurpose(), a.getAreaId(), a.getCauseId(), a.getDeptId(), a.getCompany(), a.getPosition(), a.getPeriod(),
+                a.getVisitorType(), a.getPurpose(), a.getAreaId(), a.getCauseId(), a.getDeptId(), a.getDeptIds(), a.getCompany(), a.getPosition(), a.getPeriod(),
                 a.getPlateNo(), a.getDepartment(), a.getRemark(),
                 Timestamp.valueOf(a.getStartTime()), Timestamp.valueOf(a.getEndTime()),
                 a.getMateMode(), a.getMateCount(),

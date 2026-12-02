@@ -27,4 +27,10 @@ public interface AreaLookup {
     default Long causeDeptIdOf(Long causeId) {
         return null;
     }
+
+    /** 来访事由的审批部门集合（多选）；默认空。 */
+    default java.util.List<Long> causeDeptIdsOf(Long causeId) {
+        Long single = causeDeptIdOf(causeId);
+        return single == null ? java.util.List.of() : java.util.List.of(single);
+    }
 }

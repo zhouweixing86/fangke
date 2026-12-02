@@ -48,7 +48,7 @@ public class VisitService {
     }
 
     @Transactional
-    public long createDict(String type, String name, Integer sort, String remark, Long deptId) {
+    public long createDict(String type, String name, Integer sort, String remark, List<Long> deptIds) {
         if (!VisitDict.validType(type)) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "字典类型只能是 CAUSE / AREA / POST");
         }
@@ -56,42 +56,55 @@ public class VisitService {
         if (repository.existsDict(type, text, null)) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "同一类型下名称不能重复：" + text);
         }
-        Long areaDept = requireAreaDept(type, deptId);
+        List<Long> depts = normalizeDepts(type, deptIds);
         return repository.insertDict(new VisitDict(null, type, text, sort == null ? 0 : sort, 1,
-                trim(remark), areaDept, null));
+                trim(remark), depts.isEmpty() ? null : depts.get(0), null,
+                depts.isEmpty() ? null : joinIds(depts), null));
     }
 
     @Transactional
-    public void updateDict(Long id, String name, Integer sort, Integer status, String remark, Long deptId) {
+    public void updateDict(Long id, String name, Integer sort, Integer status, String remark,
+                           List<Long> deptIds) {
         VisitDict dict = repository.findDict(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "字典不存在：" + id));
         String text = requireName(name);
         if (repository.existsDict(dict.dictType(), text, id)) {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "同一类型下名称不能重复：" + text);
         }
-        // 修改时没传部门则沿用原值，避免老客户端把已有的区域部门清空
-        Long areaDept = requireAreaDept(dict.dictType(), deptId == null ? dict.deptId() : deptId);
+        // 修改时没传部门则沿用原值，避免老客户端把已有的审批部门清空
+        List<Long> depts = normalizeDepts(dict.dictType(),
+                deptIds == null || deptIds.isEmpty() ? dict.deptIdList() : deptIds);
         repository.updateDict(id, text, sort == null ? dict.sort() : sort,
-                status == null ? dict.status() : status, trim(remark), areaDept);
+                status == null ? dict.status() : status, trim(remark),
+                depts.isEmpty() ? null : depts.get(0),
+                depts.isEmpty() ? null : joinIds(depts));
+    }
+
+    private String joinIds(List<Long> ids) {
+        return ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
     }
 
     /**
-     * 来访事由必须选审批部门（2026-12-02 调整）。
+     * 来访事由必须至少选一个审批部门（2026-12-02：支持多选）。
      *
-     * <p>审批路由是「来访事由 → 审批部门 → 该部门审批配置」，事由没有部门时新申请找不到审批人，
-     * 单子会一直卡在待审批，所以保存这一步就拦住。区域不再绑部门。
+     * <p>多选时「第一个部门」用于取审批模板，其余部门同样能看到待办——任一部门通过即办结，
+     * 其它部门的待办随之消失。区域不绑部门。
      */
-    private Long requireAreaDept(String type, Long deptId) {
+    private List<Long> normalizeDepts(String type, List<Long> deptIds) {
         if (!VisitDict.TYPE_CAUSE.equals(type)) {
-            return null;
+            return List.of();
         }
-        if (deptId == null) {
+        List<Long> cleaned = deptIds == null ? List.of()
+                : deptIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (cleaned.isEmpty()) {
             throw new BusinessException(ErrorCode.PARAM_MISSING, "来访事由必须选择审批部门");
         }
-        if (deptRepository.findById(deptId).isEmpty()) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "部门不存在：" + deptId);
+        for (Long deptId : cleaned) {
+            if (deptRepository.findById(deptId).isEmpty()) {
+                throw new BusinessException(ErrorCode.PARAM_INVALID, "部门不存在：" + deptId);
+            }
         }
-        return deptId;
+        return cleaned;
     }
 
     @Transactional

@@ -128,8 +128,12 @@ public class AppointmentService {
         appointment.setPurpose(v.purpose);
         appointment.setAreaId(v.areaId);
         appointment.setCauseId(v.causeId);
-        // 整改（2026-12-02）：审批部门改由「来访事由」决定，区域不再绑部门
-        appointment.setDeptId(v.causeId == null ? null : areaLookup.causeDeptIdOf(v.causeId));
+        // 整改（2026-12-02）：审批部门改由「来访事由」决定，可多选；区域不再绑部门
+        java.util.List<Long> causeDepts = v.causeId == null
+                ? java.util.List.of() : areaLookup.causeDeptIdsOf(v.causeId);
+        appointment.setDeptId(causeDepts.isEmpty() ? null : causeDepts.get(0));
+        appointment.setDeptIds(causeDepts.isEmpty() ? null
+                : causeDepts.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));
         appointment.setCompany(v.company);
         appointment.setPosition(v.position);
         appointment.setPeriod(v.period);

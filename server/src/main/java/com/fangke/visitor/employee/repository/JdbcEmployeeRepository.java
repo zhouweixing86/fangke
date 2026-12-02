@@ -223,7 +223,9 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
         String where = buildWhere(keyword, status, deptId, args);
         args.add(limit);
         args.add(offset);
-        return jdbc.query(SELECT + where + " ORDER BY e.id DESC LIMIT ? OFFSET ?", MAPPER, args.toArray());
+        // 按姓名拼音排序（gbk 编码的字节序即拼音序），同名再按 id
+        return jdbc.query(SELECT + where + " ORDER BY CONVERT(e.name USING gbk), e.id LIMIT ? OFFSET ?",
+                MAPPER, args.toArray());
     }
 
     @Override
