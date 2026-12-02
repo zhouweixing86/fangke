@@ -92,7 +92,7 @@ class SafetyRuleServiceTest {
 
     @Test
     void 标题过长拒绝保存() {
-        assertThrows(BusinessException.class, () -> service.save("标".repeat(65), List.of(new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "第一条")), 1L));
+        assertThrows(BusinessException.class, () -> service.save("标".repeat(121), List.of(new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "第一条")), 1L));
         verify(repository, never()).replaceAll(any(), any());
     }
 

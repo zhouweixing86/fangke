@@ -4,8 +4,9 @@
     <div class="doc">
       <div class="doc-head">
         <div v-if="!editing" class="doc-title">{{ data?.title || DEFAULT_TITLE }}</div>
-        <el-input v-else v-model="form.title" class="title-input" maxlength="64" show-word-limit
-          :placeholder="`留空则使用默认标题：${DEFAULT_TITLE}`" />
+        <el-input v-else v-model="form.title" class="title-input" type="textarea"
+          :autosize="{ minRows: 1, maxRows: 4 }" maxlength="120" show-word-limit
+          placeholder="标题，可回车换行（留空恢复默认）" />
         <div class="doc-sub">更新日期 {{ data?.updatedAt || '-' }}　·　共 {{ rows.length }} 条</div>
       </div>
 
@@ -285,6 +286,9 @@ onMounted(() => {
   letter-spacing: 3px;
   line-height: 1.6;
   color: #fff;
+  /* 标题支持后台手动换行 */
+  white-space: pre-wrap;
+  word-break: break-word;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.9);
 }
 

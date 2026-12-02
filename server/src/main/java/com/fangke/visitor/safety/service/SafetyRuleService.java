@@ -28,7 +28,8 @@ public class SafetyRuleService {
     private static final Logger log = LoggerFactory.getLogger(SafetyRuleService.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final int MAX_ITEMS = 50;
-    private static final int MAX_TITLE = 64;
+    /** 标题上限：支持回车换行，放宽到 120 字。 */
+    private static final int MAX_TITLE = 120;
     /** 单条正文上限（支持手动换行，放宽到 500 字）。 */
     private static final int MAX_TEXT = 500;
 

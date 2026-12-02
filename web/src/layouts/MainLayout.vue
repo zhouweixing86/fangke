@@ -2,9 +2,20 @@
   <el-container class="layout">
     <el-aside :width="collapsed ? '64px' : navWidth + 'px'" class="aside"
       :class="{ 'is-collapsed': collapsed }" :style="navStyle">
-      <div class="logo" :class="{ small: collapsed }" title="点击更换 Logo" @click="pickLogo">
-        <img v-if="logoUrl" :src="logoUrl" class="logo-img" alt="logo" />
-        <span v-if="!collapsed" class="logo-text">{{ PLATFORM_NAME }}</span>
+      <div v-if="!collapsed" class="brand" title="点击 Logo 可更换" @click="pickLogo">
+        <div class="brand-org">{{ PLATFORM_ORG }}</div>
+        <div class="brand-name">{{ PLATFORM_SUFFIX }}</div>
+        <!-- Logo 占位：没上传时也保留位置与尺寸，点击即选图 -->
+        <div class="brand-logo">
+          <img v-if="logoUrl" :src="logoUrl" alt="logo" />
+          <span v-else class="brand-logo-ph">点击上传 Logo</span>
+        </div>
+      </div>
+      <div v-else class="brand small" title="点击 Logo 可更换" @click="pickLogo">
+        <div class="brand-logo">
+          <img v-if="logoUrl" :src="logoUrl" alt="logo" />
+          <span v-else class="brand-logo-ph">Logo</span>
+        </div>
       </div>
       <el-menu :default-active="activeMenu" :default-openeds="openedGroups" router unique-opened
         :collapse="collapsed" :collapse-transition="false" class="nav-menu"
@@ -26,6 +37,10 @@
           </el-menu-item>
         </template>
       </el-menu>
+      <div class="nav-foot" :title="collapsed ? '展开侧边栏' : '收起侧边栏'" @click="toggleCollapse">
+        <el-icon><Expand v-if="collapsed" /><Fold v-else /></el-icon>
+        <span v-if="!collapsed">收起侧边栏</span>
+      </div>
       <div v-if="!collapsed" class="nav-resizer" title="拖动调整宽度" @mousedown.prevent="startResize" />
     </el-aside>
     <input ref="logoInput" type="file" accept="image/*" class="hidden-file" @change="onLogoPicked" />
@@ -40,8 +55,9 @@
         <span class="spacer" />
         <el-popover v-model:visible="appearanceVisible" placement="bottom-end" :width="320" trigger="click">
           <template #reference>
-            <span class="icon-btn" title="界面设置">
-              <el-icon :size="18"><Setting /></el-icon>
+            <span class="settings-btn" title="界面设置：侧边栏宽度、透明度、背景图、Logo">
+              <el-icon :size="16"><Setting /></el-icon>
+              <span>界面设置</span>
             </span>
           </template>
           <div class="appearance">
@@ -159,8 +175,10 @@ const router = useRouter()
 
 /* ---------------- 平台名称 / 侧边栏外观 ---------------- */
 
-/** 平台全称：侧边栏顶部与各处标题统一用这个（2026-12-02 甲方要求）。 */
-const PLATFORM_NAME = '粮储黑龙江局二三五处安全管理智慧平台'
+/** 平台名称：单位名称与「安全管理智慧平台」分两行显示（2026-12-02 甲方要求）。 */
+const PLATFORM_ORG = '粮储黑龙江局二三五处'
+const PLATFORM_SUFFIX = '安全管理智慧平台'
+const PLATFORM_NAME = PLATFORM_ORG + PLATFORM_SUFFIX
 
 const NAV_WIDTH_KEY = 'ui.nav-width'
 const NAV_OPACITY_KEY = 'ui.nav-opacity'
@@ -496,6 +514,8 @@ async function submitPassword() {
 
 .aside {
   position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   /* 毛玻璃：背景图 + 半透明底色，模糊下层内容 */
   backdrop-filter: blur(14px) saturate(1.2);
@@ -504,40 +524,86 @@ async function submitPassword() {
   transition: width 0.12s ease;
 }
 
-.logo {
+/* 顶部：单位名称两行 + Logo 占位 */
+.brand {
+  padding: 12px 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  text-align: center;
+  color: #fff;
+}
+
+.brand.small {
+  padding: 12px 6px;
+}
+
+.brand-org {
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: 0.5px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.brand-name {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  margin-bottom: 10px;
+  letter-spacing: 0.5px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.brand-logo {
+  height: 84px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 10px 8px;
-  min-height: 64px;
-  color: #fff;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  cursor: pointer;
+  border: 1px dashed rgba(255, 255, 255, 0.45);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 6px;
 }
 
-.logo.small {
-  padding: 10px 4px;
-}
-
-.logo-img {
-  width: 32px;
-  height: 32px;
+.brand.small .brand-logo {
+  height: 44px;
   border-radius: 6px;
+}
+
+.brand-logo img {
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
-  background: rgba(255, 255, 255, 0.9);
+}
+
+.brand-logo-ph {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+  line-height: 1.4;
+}
+
+/* 底部：折叠/展开 */
+.nav-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  color: rgba(255, 255, 255, 0.8);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  font-size: 13px;
   flex: none;
 }
 
-.logo-text {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: 0.5px;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+.nav-foot:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
 }
 
 .nav-menu {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
   border-right: none;
   background: transparent !important;
 }
@@ -581,6 +647,26 @@ async function submitPassword() {
 
 .icon-btn:hover {
   color: #409eff;
+}
+
+.settings-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 10px;
+  padding: 4px 10px;
+  border-radius: 16px;
+  font-size: 13px;
+  color: #5a6472;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+}
+
+.settings-btn:hover {
+  color: #409eff;
+  border-color: rgba(64, 158, 255, 0.5);
+  background: rgba(236, 245, 255, 0.9);
 }
 
 .appearance .ap-title {

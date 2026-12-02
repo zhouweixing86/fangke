@@ -68,6 +68,7 @@ onPullDownRefresh(async () => {
   padding: 30rpx 26rpx;
 }
 .title {
+  white-space: pre-wrap;
   font-size: 34rpx;
   font-weight: 600;
   color: #1a1a1a;
