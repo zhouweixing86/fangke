@@ -36,16 +36,6 @@
         </picker>
       </view>
 
-      <view class="row">
-        <text class="label required">结束时间</text>
-        <picker mode="time" :value="form.endTime" @change="onEndTime">
-          <view class="row-value">
-            <text>{{ form.endTime }}</text>
-            <text class="arrow">›</text>
-          </view>
-        </picker>
-      </view>
-
       <!-- 跨天预约（整改 L13）：结束日期与来访日期不同时才需要改 -->
       <view class="row">
         <text class="label">结束日期</text>
@@ -53,6 +43,16 @@
           @change="onEndDate">
           <view class="row-value">
             <text>{{ form.endDate || form.date }}</text>
+            <text class="arrow">›</text>
+          </view>
+        </picker>
+      </view>
+
+      <view class="row">
+        <text class="label required">结束时间</text>
+        <picker mode="time" :value="form.endTime" @change="onEndTime">
+          <view class="row-value">
+            <text>{{ form.endTime }}</text>
             <text class="arrow">›</text>
           </view>
         </picker>
