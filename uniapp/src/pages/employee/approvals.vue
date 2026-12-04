@@ -87,6 +87,7 @@ import {
 } from '@/api'
 import type { MyApprovalDone, MyNotification, TodoView } from '@/api/types'
 import { ensureVisitorLogin } from '@/utils/visitor'
+import { accumulateSubscribe, isSubscribeAccepted, markSubscribeResult } from '@/utils/ui'
 
 type Tab = 'todo' | 'done' | 'msg'
 type Row = (TodoView & { actionText?: string; actedAt?: string; comment?: string; nodeName?: string })
@@ -204,13 +205,18 @@ function refreshNeedSub() {
     return
   }
   const last = Number(uni.getStorageSync('wx_sub_todo_at') || 0)
-  needSub.value = pending.value > 0 && (Date.now() - last > SUB_COOLDOWN_MS)
+  // 已经长期同意过的，就不再打扰横幅，靠静默累积补额度
+  needSub.value = pending.value > 0 && !isSubscribeAccepted(SUB_TODO)
+    && (Date.now() - last > SUB_COOLDOWN_MS)
 }
 
 function onSubscribe() {
   // #ifdef MP-WEIXIN
   uni.requestSubscribeMessage({
     tmplIds: [SUB_TODO],
+    success: (res: Record<string, string>) => {
+      markSubscribeResult(SUB_TODO, res?.[SUB_TODO])
+    },
     complete: () => {
       uni.setStorageSync('wx_sub_todo_at', Date.now())
       needSub.value = false
@@ -223,6 +229,8 @@ function onSubscribe() {
 }
 
 onShow(() => {
+  // 已同意过的用户：每次进页面静默补一条额度（不弹窗），抵近长期订阅
+  accumulateSubscribe([SUB_TODO])
   load()
 })
 onPullDownRefresh(async () => {

@@ -57,7 +57,7 @@ import { cancelAppointment, myAppointments } from '@/api'
 import type { AppointmentView } from '@/api/types'
 import { auth } from '@/store/auth'
 import { ensureVisitorLogin } from '@/utils/visitor'
-import { confirm as confirmBox, showToast } from '@/utils/ui'
+import { confirm as confirmBox, accumulateSubscribe, isSubscribeAccepted, markSubscribeResult, showToast } from '@/utils/ui'
 
 const tabs = [
   { label: '全部', name: 'all' },
@@ -80,7 +80,8 @@ function refreshNeedSub() {
     return
   }
   const last = Number(uni.getStorageSync('wx_sub_result_at') || 0)
-  needSub.value = Date.now() - last > SUB_COOLDOWN_MS
+  // 已长期同意过的用户不再显示横幅，靠静默累积补额度
+  needSub.value = !isSubscribeAccepted(SUB_RESULT) && Date.now() - last > SUB_COOLDOWN_MS
 }
 
 /** 微信要求 requestSubscribeMessage 必须由用户点击触发，不能页面加载时自动调 */
@@ -88,6 +89,9 @@ function onSubscribe() {
   // #ifdef MP-WEIXIN
   uni.requestSubscribeMessage({
     tmplIds: [SUB_RESULT],
+    success: (res: Record<string, string>) => {
+      markSubscribeResult(SUB_RESULT, res?.[SUB_RESULT])
+    },
     complete: () => {
       // 无论同意还是拒绝，12 小时内不再打扰
       uni.setStorageSync('wx_sub_result_at', Date.now())
@@ -177,6 +181,8 @@ async function load() {
 
 onShow(async () => {
   await ensureLogin()
+  // 已同意过的用户：每次进页面静默补一条额度（不弹窗），抵近长期订阅
+  accumulateSubscribe([SUB_RESULT])
   await load()
   refreshNeedSub()
 })
