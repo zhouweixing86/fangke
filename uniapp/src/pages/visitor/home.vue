@@ -1,10 +1,9 @@
 <template>
   <view class="home">
     <view class="hero">
-      <image class="logo" src="/static/logo.png" mode="aspectFit" />
+      <image class="logo" :src="logoUrl" mode="aspectFill" />
       <text class="brand">访客预约</text>
       <text class="slogan">预约申请 · 到访通行</text>
-      <text class="build">构建版 2026-11-29</text>
     </view>
 
     <view class="actions">
@@ -25,8 +24,9 @@
 <script setup lang="ts">
 import { onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
-import { myApprovalCount } from '@/api'
+import { myApprovalCount, publicAssetInfo } from '@/api'
 import { auth, isApprover } from '@/store/auth'
+import { assetUrl } from '@/utils/asset'
 import { ensureVisitorLogin } from '@/utils/visitor'
 
 /**
@@ -39,6 +39,20 @@ import { ensureVisitorLogin } from '@/utils/visitor'
  */
 const approver = ref(isApprover())
 const pending = ref(0)
+
+/** Logo 与管理端共用：管理端上传过就用上传的，否则用内置图 */
+const logoUrl = ref('/static/logo.png')
+
+async function loadLogo() {
+  try {
+    const info = await publicAssetInfo('logo')
+    if (info.configured) {
+      logoUrl.value = assetUrl('logo', info.version)
+    }
+  } catch {
+    // 拉不到就保持内置图
+  }
+}
 
 function goBooking() {
   uni.navigateTo({ url: '/pages/visitor/new' })
@@ -82,6 +96,7 @@ async function refreshApprover() {
 }
 
 onShow(async () => {
+  void loadLogo()
   await oneClickLogin()
   approver.value = isApprover()
   await refreshApprover()
@@ -136,12 +151,6 @@ onShareTimeline(() => ({
 }
 
 /* 构建标识：联调时用来确认开发者工具跑的是哪一版 */
-.build {
-  margin-top: 8rpx;
-  font-size: 22rpx;
-  color: #c0c4cc;
-}
-
 .actions {
   display: flex;
   flex-direction: column;

@@ -113,6 +113,10 @@ export const appDictOptions = () =>
   get<{ VISITOR_TYPE: VisitDictOption[]; CAUSE: VisitDictOption[]; AREA: VisitDictOption[] }>('/app/dict/options')
 
 /** 安全作业「十个必须」（公共只读，无需登录；与管理端同源） */
+/** 界面素材是否已配置（logo / safety-bg / nav-bg）：小程序据此决定用上传图还是内置图 */
+export const publicAssetInfo = (slot: string) =>
+  get<{ configured: boolean; version: string }>(`/public/asset/${slot}/info`)
+
 export const safetyRules = () =>
   get<{
     title: string

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -26,9 +27,14 @@ public class PublicAssetController {
         this.service = service;
     }
 
+    /** 是否已配置 + 版本号：小程序据此决定用上传的 Logo 还是内置图（带上版本号做缓存击穿）。 */
+    @GetMapping("/{slot}/info")
+    public Map<String, Object> info(@PathVariable String slot) {
+        return service.info(slot);
+    }
+
     @GetMapping("/{slot}")
-    public ResponseEntity<byte[]> get(@PathVariable String slot) {
-        byte[] bytes = service.bytes(slot);
+    public ResponseEntity<byte[]> get(@PathVariable String slot) {        byte[] bytes = service.bytes(slot);
         if (bytes == null || bytes.length == 0) {
             return ResponseEntity.noContent().build();
         }
