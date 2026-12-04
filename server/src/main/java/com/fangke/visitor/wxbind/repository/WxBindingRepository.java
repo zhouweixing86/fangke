@@ -207,14 +207,18 @@ public class WxBindingRepository {
 
     /** 绑定 + 角色汇总行。 */
     public record BindingRow(long id, String openid, String name, String phoneMask, Long employeeId,
-                             String roleCodes, String createdAt) {
+                             String roleCodes, String createdAt,
+                             /** 已绑定的部门（部门二维码）名称，多个用「、」连接 */
+                             String deptNames) {
     }
 
     public List<BindingRow> listBindings(String keyword) {
         StringBuilder sql = new StringBuilder("""
                 SELECT b.id, b.openid, b.name, b.phone_mask, b.employee_id, b.created_at,
                        (SELECT GROUP_CONCAT(br.role_code ORDER BY br.id) FROM wx_binding_role br
-                         WHERE br.binding_id = b.id) AS role_codes
+                         WHERE br.binding_id = b.id) AS role_codes,
+                       (SELECT GROUP_CONCAT(bd.dept_name ORDER BY bd.id SEPARATOR '、')
+                          FROM wx_binding_dept bd WHERE bd.binding_id = b.id) AS dept_names
                 FROM wx_binding b
                 WHERE b.status = 1
                 """);
@@ -232,7 +236,8 @@ public class WxBindingRepository {
                 rs.getString("phone_mask"),
                 rs.getObject("employee_id") == null ? null : rs.getLong("employee_id"),
                 rs.getString("role_codes"),
-                rs.getTimestamp("created_at").toLocalDateTime().toString().replace('T', ' ')), args.toArray());
+                rs.getTimestamp("created_at").toLocalDateTime().toString().replace('T', ' '),
+                rs.getString("dept_names")), args.toArray());
     }
 
     /** 撤销某人的某一个角色（该微信失去该角色，其余角色保留）。 */
@@ -241,8 +246,14 @@ public class WxBindingRepository {
                 bindingId, roleCode);
     }
 
-    /** 彻底解绑：该微信失去全部身份（下次登录回到普通访客）。 */
+    /**
+     * 彻底解绑：该微信失去全部身份（下次登录回到普通访客）。
+     *
+     * <p>必须一并删掉部门绑定 —— 否则 wx_binding_dept 留下孤儿行，
+     * 部门二维码页显示「1 人已绑定」但微信身份页是空的（2026-12-04 修复）。
+     */
     public void deleteBinding(long bindingId) {
+        jdbc.update("DELETE FROM wx_binding_dept WHERE binding_id = ?", bindingId);
         jdbc.update("DELETE FROM wx_binding_role WHERE binding_id = ?", bindingId);
         jdbc.update("DELETE FROM wx_binding WHERE id = ?", bindingId);
     }

@@ -35,7 +35,9 @@ public class DeptQrRepository {
 
     private static final String SELECT = """
             SELECT d.id AS dept_id, d.dept_name, q.token, q.status, q.created_at, q.id AS qr_id,
-                   (SELECT COUNT(DISTINCT b.binding_id) FROM wx_binding_dept b WHERE b.dept_id = d.id)
+                   (SELECT COUNT(DISTINCT b.binding_id) FROM wx_binding_dept b
+                      JOIN wx_binding w ON w.id = b.binding_id
+                     WHERE b.dept_id = d.id)
                        AS bind_count
             FROM dept d
             LEFT JOIN dept_qr q ON q.dept_id = d.id AND q.status = 1

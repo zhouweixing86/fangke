@@ -492,6 +492,8 @@ export interface WxBindingRow {
   employeeId: number | null
   /** 已授予的角色编码，逗号分隔 */
   roleCodes: string | null
+  /** 已绑定的部门（部门二维码），多个用「、」连接 */
+  deptNames?: string | null
   createdAt: string
 }
 

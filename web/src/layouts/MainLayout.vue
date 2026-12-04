@@ -517,9 +517,7 @@ async function submitPassword() {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  /* 毛玻璃：背景图 + 半透明底色，模糊下层内容 */
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  /* 纯色侧边栏（2026-12-04 去掉 backdrop-filter）：模糊会让滚动明显掉帧 */
   border-right: 1px solid rgba(255, 255, 255, 0.12);
   transition: width 0.12s ease;
 }
@@ -710,11 +708,8 @@ async function submitPassword() {
   display: flex;
   align-items: center;
   height: 56px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.6);
-  /* 毛玻璃顶栏 */
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(12px) saturate(1.3);
-  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  background: #fff;
+  border-bottom: 1px solid #e4e7ed;
 }
 
 .page-title {
@@ -801,8 +796,7 @@ async function submitPassword() {
 }
 
 .main {
-  /* 透明：露出 body 的渐变底，毛玻璃才有层次 */
-  background: transparent;
+  background: #f5f7fa;
   padding: 16px;
   /* 内容再少也铺满可视区，避免只有一行数据时整块被压扁 */
   min-height: calc(100vh - 56px);

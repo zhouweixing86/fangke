@@ -17,6 +17,12 @@
     <el-table v-loading="loading" :data="rows" border stripe>
       <el-table-column prop="name" label="姓名" width="120"  sortable />
       <el-table-column prop="phoneMask" label="手机号" width="140"  sortable />
+      <el-table-column label="已绑定部门" min-width="180">
+        <template #default="{ row }">
+          <el-tag v-if="row.deptNames" size="small" type="success">{{ row.deptNames }}</el-tag>
+          <span v-else class="text-muted">-</span>
+        </template>
+      </el-table-column>
       <el-table-column label="科室" min-width="260">
         <template #default="{ row }">
           <el-tag v-for="code in roleCodesOf(row)" :key="code" size="small" type="success" closable
