@@ -114,6 +114,10 @@ export const appDictOptions = () =>
 
 /** 安全作业「十个必须」（公共只读，无需登录；与管理端同源） */
 /** 界面素材是否已配置（logo / safety-bg / nav-bg）：小程序据此决定用上传图还是内置图 */
+/** 界面素材绝对地址（小程序 <image src> 需要完整 URL；与管理端共用同一份） */
+export const assetUrl = (slot: string, version = '') =>
+  `${import.meta.env.VITE_API_BASE || ''}/api/public/asset/${slot}${version ? `?v=${version}` : ''}`
+
 export const publicAssetInfo = (slot: string) =>
   get<{ configured: boolean; version: string }>(`/public/asset/${slot}/info`)
 

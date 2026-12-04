@@ -24,9 +24,8 @@
 <script setup lang="ts">
 import { onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
-import { myApprovalCount, publicAssetInfo } from '@/api'
+import { assetUrl, myApprovalCount, publicAssetInfo } from '@/api'
 import { auth, isApprover } from '@/store/auth'
-import { assetUrl } from '@/utils/asset'
 import { ensureVisitorLogin } from '@/utils/visitor'
 
 /**
