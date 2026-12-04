@@ -55,7 +55,12 @@ public class EmployeeController {
             @RequestParam(required = false) Integer status,
             @RequestParam(required = false) Long deptId,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            /** active＝在职名单（默认）；deleted＝删除历史 */
+            @RequestParam(required = false) String view) {
+        if ("deleted".equalsIgnoreCase(view)) {
+            return ApiResponse.ok(service.listDeleted(keyword, deptId, page, size));
+        }
         return ApiResponse.ok(service.list(keyword, status, deptId, page, size));
     }
 
@@ -192,53 +197,89 @@ public class EmployeeController {
     }
 
     /**
-     * 批量物理删除（2026-12-04）：逐个人走与单条删除相同的流程。
-     *
-     * <p>单个失败不影响其它人，返回成功/失败统计与错误明细，前端据此提示。
+     * 批量删除（2026-12-04）：改为**可恢复**的删除 —— 撤授权、从设备删名单、打 deleted_at 标记，
+     * 档案与照片保留，之后可在「删除历史」里恢复或彻底删除。
      */
     @PostMapping("/batch-delete")
     @AuditLog(module = "EMPLOYEE", action = "BATCH_DELETE")
-    public ApiResponse<Map<String, Object>> batchDelete(@RequestBody BatchDeleteRequest body,
+    public ApiResponse<Map<String, Object>> batchDelete(@RequestBody BatchRequest body,
                                                         HttpServletRequest http) {
-        List<Long> ids = body == null || body.ids() == null ? List.of() : body.ids();
-        if (ids.isEmpty()) {
-            return ApiResponse.fail(com.fangke.visitor.common.ErrorCode.PARAM_MISSING.code(), "请先勾选要删除的员工");
-        }
         Long operator = uid(http);
-        int deleted = 0;
+        return ApiResponse.ok(batchOperation(body, id -> {
+            var employee = service.get(id);
+            try {
+                dispatchService.revoke(employee, operator);
+            } catch (Exception e) {
+                // 设备不可达时仍然完成删除，由每天的对账兜底
+                log.warn("批量删除前撤销授权失败 id={}：{}", id, e.getMessage());
+            }
+            service.softDelete(id, operator);
+        }));
+    }
+
+    /** 批量恢复在职：部门和岗位可重新选择（非必填，不传则沿用原值）。 */
+    @PostMapping("/batch-restore")
+    @AuditLog(module = "EMPLOYEE", action = "BATCH_RESTORE")
+    public ApiResponse<Map<String, Object>> batchRestore(@RequestBody BatchRestoreRequest body,
+                                                         HttpServletRequest http) {
+        Long operator = uid(http);
+        Long deptId = body == null ? null : body.deptId();
+        String title = body == null ? null : body.title();
+        return ApiResponse.ok(batchOperation(new BatchRequest(body == null ? null : body.ids()),
+                id -> {
+                    var restored = service.restore(id, deptId, title, operator);
+                    // 恢复了就要能重新通行：补授权并推名单
+                    dispatchService.syncQuietly(restored);
+                }));
+    }
+
+    /** 批量彻底删除（仅删除历史可用）：真删档案、照片与引用，不可恢复。 */
+    @PostMapping("/batch-purge")
+    @AuditLog(module = "EMPLOYEE", action = "BATCH_PURGE")
+    public ApiResponse<Map<String, Object>> batchPurge(@RequestBody BatchRequest body,
+                                                       HttpServletRequest http) {
+        Long operator = uid(http);
+        return ApiResponse.ok(batchOperation(body, id -> service.purge(id, operator)));
+    }
+
+    private Map<String, Object> batchOperation(BatchRequest body, java.util.function.Consumer<Long> action) {
+        List<Long> ids = body == null || body.ids() == null ? List.of() : body.ids();
+        int ok = 0;
         List<String> errors = new java.util.ArrayList<>();
         for (Long id : ids) {
             try {
-                var employee = service.get(id);
-                try {
-                    dispatchService.revoke(employee, operator);
-                } catch (Exception e) {
-                    // 设备不可达时仍然完成删除，由每天的对账兜底
-                    log.warn("批量删除前撤销授权失败 id={}：{}", id, e.getMessage());
-                }
-                service.purge(id, operator);
-                deleted++;
+                action.accept(id);
+                ok++;
             } catch (Exception e) {
                 errors.add("id=" + id + "：" + e.getMessage());
             }
         }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("deleted", deleted);
+        result.put("deleted", ok);
         result.put("failed", errors.size());
         result.put("errors", errors);
-        return ApiResponse.ok(result);
+        return result;
     }
 
-    public record BatchDeleteRequest(List<Long> ids) {
+    public record BatchRequest(List<Long> ids) {
+    }
+
+    /** 批量恢复请求：可选的新部门与岗位。 */
+    public record BatchRestoreRequest(List<Long> ids, Long deptId, String title) {
     }
 
     /** 导出员工名单（含人脸照片；手机号/身份证号按甲方要求明文，仅管理员可用，写审计）。 */
     @GetMapping("/export")
     @AuditLog(module = "EMPLOYEE", action = "EXPORT")
-    public void export(jakarta.servlet.http.HttpServletResponse response, HttpServletRequest http)
-            throws IOException {
+    public void export(jakarta.servlet.http.HttpServletResponse response, HttpServletRequest http,
+                       /** 勾选导出：ids 为空则导出全部 */
+                       @RequestParam(required = false) String ids) throws IOException {
         com.fangke.visitor.security.RoleGuard.requireAdmin(http);
-        service.exportWithPhotos(response, uid(http));
+        List<Long> idList = ids == null || ids.isBlank() ? List.of()
+                : java.util.Arrays.stream(ids.split(","))
+                        .map(String::trim).filter(s -> !s.isEmpty())
+                        .map(Long::valueOf).toList();
+        service.exportWithPhotos(response, uid(http), idList);
     }
 
     /** 照片历史（整改：管理端要能看到已上传的照片本身，不只是元信息）。 */

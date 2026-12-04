@@ -290,13 +290,28 @@ export const deleteDept = (id: number) => del<void>(`/admin/dept/${id}`)
 export const listEmployees = (params: Record<string, unknown>) =>
   get<PageResult<EmployeeView>>('/admin/employee', params)
 
-/** 员工名单导出（含人脸照片，手机号/身份证号明文；仅管理员） */
-export const exportEmployees = () =>
-  http.get('/admin/employee/export', { responseType: 'blob' }) as unknown as Promise<Blob>
+/** 员工名单导出（含人脸照片，手机号/身份证号明文；仅管理员）；传 ids 则只导出勾选的 */
+export const exportEmployees = (ids?: number[]) =>
+  http.get('/admin/employee/export', {
+    params: ids && ids.length ? { ids: ids.join(',') } : undefined,
+    responseType: 'blob'
+  }) as unknown as Promise<Blob>
 
-/** 批量物理删除：逐个撤授权、清名单、删档案；返回成功/失败统计 */
+/** 批量删除（可恢复，进「删除历史」） */
 export const batchDeleteEmployees = (ids: number[]) =>
   post<{ deleted: number; failed: number; errors: string[] }>('/admin/employee/batch-delete', { ids })
+
+/** 批量恢复在职：部门和岗位可重新选择（非必填） */
+export const batchRestoreEmployees = (ids: number[], deptId?: number | null, title?: string | null) =>
+  post<{ deleted: number; failed: number; errors: string[] }>('/admin/employee/batch-restore', {
+    ids,
+    deptId: deptId ?? null,
+    title: title ?? null
+  })
+
+/** 批量彻底删除（仅删除历史）：不可恢复 */
+export const batchPurgeEmployees = (ids: number[]) =>
+  post<{ deleted: number; failed: number; errors: string[] }>('/admin/employee/batch-purge', { ids })
 
 export const createEmployee = (data: Record<string, unknown>) =>
   post<EmployeeView>('/admin/employee', data)

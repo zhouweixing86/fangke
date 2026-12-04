@@ -26,7 +26,7 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             SELECT e.id, e.person_no, e.emp_no, e.name, e.dept_id, d.dept_name, e.leader_id, e.title,
                    e.phone_enc, e.phone_hmac, e.phone_mask, e.id_card_enc, e.id_card_hmac, e.id_card_mask,
                    e.status, e.valid_from, e.valid_to, e.face_status, e.remark, e.plate_no,
-                   e.created_at, e.updated_at
+                   e.created_at, e.updated_at, e.deleted_at
             FROM employee e
             LEFT JOIN dept d ON d.id = e.dept_id
             """;
@@ -64,6 +64,9 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             }
             if (rs.getTimestamp("updated_at") != null) {
                 e.setUpdatedAt(rs.getTimestamp("updated_at").toLocalDateTime());
+            }
+            if (rs.getTimestamp("deleted_at") != null) {
+                e.setDeletedAt(rs.getTimestamp("deleted_at").toLocalDateTime());
             }
             return e;
         }
@@ -279,6 +282,65 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
         jdbc.update("UPDATE wx_binding SET employee_id = NULL WHERE employee_id = ?", id);
         jdbc.update("DELETE FROM employee_face WHERE employee_id = ?", id);
         jdbc.update("DELETE FROM employee WHERE id = ?", id);
+    }
+
+    /* ---------------- 软删除 / 删除历史（2026-12-04） ---------------- */
+
+    @Override
+    public boolean softDelete(Long id) {
+        // 状态同时置为停用，避免「删了但仍是有效名单」的歧义
+        return jdbc.update("UPDATE employee SET deleted_at = NOW(3), status = 3 "
+                + "WHERE id = ? AND deleted_at IS NULL", id) > 0;
+    }
+
+    @Override
+    public boolean restore(Long id, Long deptId, String title) {
+        return jdbc.update("""
+                UPDATE employee
+                   SET deleted_at = NULL, status = 1,
+                       dept_id = COALESCE(?, dept_id),
+                       title = COALESCE(?, title)
+                 WHERE id = ? AND deleted_at IS NOT NULL
+                """, deptId, title, id) > 0;
+    }
+
+    @Override
+    public Optional<Employee> findByIdIncludingDeleted(Long id) {
+        return jdbc.query(SELECT + " WHERE e.id = ?", MAPPER, id).stream().findFirst();
+    }
+
+    @Override
+    public List<Employee> searchDeleted(String keyword, Long deptId, int offset, int limit) {
+        List<Object> args = new ArrayList<>();
+        String where = deletedWhere(keyword, deptId, args);
+        args.add(limit);
+        args.add(offset);
+        return jdbc.query(SELECT + where + " ORDER BY e.deleted_at DESC, e.id DESC LIMIT ? OFFSET ?",
+                MAPPER, args.toArray());
+    }
+
+    @Override
+    public long countDeleted(String keyword, Long deptId) {
+        List<Object> args = new ArrayList<>();
+        String where = deletedWhere(keyword, deptId, args);
+        Long count = jdbc.queryForObject("SELECT COUNT(1) FROM employee e" + where, Long.class, args.toArray());
+        return count == null ? 0 : count;
+    }
+
+    private String deletedWhere(String keyword, Long deptId, List<Object> args) {
+        StringBuilder sb = new StringBuilder(" WHERE e.deleted_at IS NOT NULL");
+        if (StringUtils.hasText(keyword)) {
+            sb.append(" AND (e.person_no LIKE ? OR e.name LIKE ? OR e.phone_mask LIKE ?)");
+            String like = "%" + keyword.trim() + "%";
+            for (int i = 0; i < 3; i++) {
+                args.add(like);
+            }
+        }
+        if (deptId != null) {
+            sb.append(" AND e.dept_id = ?");
+            args.add(deptId);
+        }
+        return sb.toString();
     }
 
     @Override

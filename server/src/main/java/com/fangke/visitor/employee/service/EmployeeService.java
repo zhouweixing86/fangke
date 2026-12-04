@@ -172,7 +172,7 @@ public class EmployeeService {
      */
     @Transactional
     public void purge(Long id, Long operatorId) {
-        Employee employee = get(id);
+        Employee employee = getIncludingDeleted(id);
         for (EmployeeFace face : faceRepository.listByEmployee(id)) {
             if (face.ossKey() != null) {
                 storage.deleteObject(face.ossKey());
@@ -192,6 +192,60 @@ public class EmployeeService {
 
     public PageResult<EmployeeView> list(String keyword, Integer status, int page, int size) {
         return list(keyword, status, null, page, size);
+    }
+
+    /** 删除历史列表（已软删除的员工）。 */
+    public PageResult<EmployeeView> listDeleted(String keyword, Long deptId, int page, int size) {
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        List<Employee> rows = repository.searchDeleted(keyword, deptId,
+                (safePage - 1) * safeSize, safeSize);
+        long total = repository.countDeleted(keyword, deptId);
+        return PageResult.of(total, safePage, safeSize, rows.stream().map(EmployeeView::of).toList());
+    }
+
+    /**
+     * 软删除：只打 deleted_at 标记，档案与照片保留，可在「删除历史」里恢复。
+     *
+     * <p>与 {@link #purge} 的区别：这是可撤销的删除；彻底删除才会真删。
+     */
+    @Transactional
+    public Employee softDelete(Long id, Long operatorId) {
+        Employee employee = get(id);
+        if (!repository.softDelete(id)) {
+            throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED, "该员工已删除");
+        }
+        employee.setDeletedAt(java.time.LocalDateTime.now());
+        employee.setStatus(Employee.STATUS_DISABLED);
+        log.info("删除员工（可恢复） id={} name={} operator={}", id, employee.getName(), operatorId);
+        return employee;
+    }
+
+    /**
+     * 从删除历史恢复在职：部门和岗位可能已变，允许重新选择（非必填，不传则沿用原值）。
+     */
+    @Transactional
+    public Employee restore(Long id, Long deptId, String title, Long operatorId) {
+        Employee employee = getIncludingDeleted(id);
+        if (employee.getDeletedAt() == null) {
+            throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED, "该员工未被删除，无需恢复");
+        }
+        if (deptId != null) {
+            requireDept(deptId);
+        }
+        if (!repository.restore(id, deptId, trimToNull(title))) {
+            throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED, "恢复失败，请刷新后重试");
+        }
+        Employee restored = get(id);
+        log.info("恢复在职 id={} name={} dept={} title={} operator={}",
+                id, restored.getName(), restored.getDeptId(), restored.getTitle(), operatorId);
+        return restored;
+    }
+
+    /** 按 id 查（包含已删除），删除历史的恢复/彻底删除用。 */
+    public Employee getIncludingDeleted(Long id) {
+        return repository.findByIdIncludingDeleted(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "员工不存在：" + id));
     }
 
     /** 有部门筛选时按部门过滤（管理端员工管理页面）。 */
@@ -254,7 +308,17 @@ public class EmployeeService {
      */
     public void exportWithPhotos(jakarta.servlet.http.HttpServletResponse response, Long operatorId)
             throws java.io.IOException {
-        List<Employee> employees = repository.search(null, null, 0, 10000);
+        exportWithPhotos(response, operatorId, null);
+    }
+
+    /** 导出指定员工（勾选导出）；ids 为空则导出全部。 */
+    public void exportWithPhotos(jakarta.servlet.http.HttpServletResponse response, Long operatorId,
+                                 List<Long> ids) throws java.io.IOException {
+        List<Employee> employees = (ids == null || ids.isEmpty())
+                ? repository.search(null, null, 0, 10000)
+                : ids.stream().distinct()
+                        .map(repository::findByIdIncludingDeleted)
+                        .flatMap(java.util.Optional::stream).toList();
         String fileName = "employee-" + LocalDate.now() + ".xlsx";
         try (org.apache.poi.xssf.usermodel.XSSFWorkbook workbook =
                      new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {

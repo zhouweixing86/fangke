@@ -83,6 +83,35 @@ public interface EmployeeRepository {
     default void hardDelete(Long id) {
     }
 
+    /**
+     * 软删除（2026-12-04）：只打 deleted_at 标记，档案与照片保留，可在「删除历史」里恢复。
+     *
+     * @return true 表示本次真的删掉了（原本未删）
+     */
+    default boolean softDelete(Long id) {
+        return false;
+    }
+
+    /** 从删除历史恢复：清 deleted_at、状态回在职，部门和岗位按传入值覆盖（为空则保留原值）。 */
+    default boolean restore(Long id, Long deptId, String title) {
+        return false;
+    }
+
+    /** 按 id 查（**包含已删除**）：删除历史里的恢复/彻底删除要用。 */
+    default java.util.Optional<Employee> findByIdIncludingDeleted(Long id) {
+        return findById(id);
+    }
+
+    /** 删除历史列表。默认空，测试替身可忽略。 */
+    default List<Employee> searchDeleted(String keyword, Long deptId, int offset, int limit) {
+        return List.of();
+    }
+
+    /** 删除历史条数。 */
+    default long countDeleted(String keyword, Long deptId) {
+        return 0;
+    }
+
     void updateFaceStatus(Long id, int faceStatus);
 
     /** 有效期到期前 N 天待复核的员工（JOB-07）。 */

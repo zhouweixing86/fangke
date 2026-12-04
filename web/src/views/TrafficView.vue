@@ -65,7 +65,8 @@
 
     <div class="pager">
       <el-pagination v-model:current-page="page" v-model:page-size="size" :total="total"
-        layout="total, prev, pager, next" @current-change="load" />
+        :page-sizes="PAGE_SIZES" layout="total, sizes, prev, pager, next, jumper"
+        @current-change="load" @size-change="onSizeChange" />
     </div>
     </template>
 
@@ -149,7 +150,8 @@
 
       <div class="pager">
         <el-pagination v-model:current-page="vehPage" v-model:page-size="vehSize" :total="vehTotal"
-          layout="total, prev, pager, next" @current-change="loadVehicle" />
+          :page-sizes="PAGE_SIZES" layout="total, sizes, prev, pager, next, jumper"
+          @current-change="loadVehicle" @size-change="onVehSizeChange" />
       </div>
     </template>
 
@@ -198,7 +200,8 @@
 
       <div class="pager">
         <el-pagination v-model:current-page="denyPage" v-model:page-size="denySize" :total="denyTotal"
-          layout="total, prev, pager, next" @current-change="loadDenied" />
+          :page-sizes="PAGE_SIZES" layout="total, sizes, prev, pager, next, jumper"
+          @current-change="loadDenied" @size-change="onDenySizeChange" />
       </div>
     </template>
 
@@ -345,7 +348,21 @@ const exportColumns = ['日期', '姓名', '类型', '部门', '通行方式', '
 const rows = ref<TrafficRow[]>([])
 const total = ref(0)
 const page = ref(1)
-const size = ref(20)
+const PAGE_SIZES = [10, 20, 50, 100]
+const size = ref(Number(localStorage.getItem('ui.traffic-page-size')) || 20)
+function onSizeChange() {
+  localStorage.setItem('ui.traffic-page-size', String(size.value))
+  page.value = 1
+  load()
+}
+function onVehSizeChange() {
+  vehPage.value = 1
+  loadVehicle()
+}
+function onDenySizeChange() {
+  denyPage.value = 1
+  loadDenied()
+}
 const depts = ref<DeptView[]>([])
 
 /* ---------------- 拒绝记录 ---------------- */

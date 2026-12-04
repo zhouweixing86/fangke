@@ -92,6 +92,8 @@ export interface EmployeeView {
   statusText: string
   validFrom: string | null
   validTo: string | null
+  /** 软删除时间（删除历史）；未删除为空 */
+  deletedAt?: string | null
   faceStatus: number
   faceStatusText: string
   canPassByFace: boolean
@@ -660,6 +662,8 @@ export interface QrVerifyResult {
   employeeName: string | null
   validFrom: string | null
   validTo: string | null
+  /** 软删除时间（删除历史）；未删除为空 */
+  deletedAt?: string | null
 }
 
 /** 车辆通行记录（C-68 车牌识别一期） */

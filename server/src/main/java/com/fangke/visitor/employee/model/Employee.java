@@ -48,6 +48,8 @@ public class Employee {
     private String remark;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    /** 软删除时间（删除历史用）；为空表示未删除 */
+    private LocalDateTime deletedAt;
 
     /** 业务编号规则：E + 6 位工号（docs/01 §6.2）。 */
     /**
@@ -276,5 +278,13 @@ public class Employee {
 
     public void setUpdatedAt(LocalDateTime updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public LocalDateTime getDeletedAt() {
+        return deletedAt;
+    }
+
+    public void setDeletedAt(LocalDateTime deletedAt) {
+        this.deletedAt = deletedAt;
     }
 }
