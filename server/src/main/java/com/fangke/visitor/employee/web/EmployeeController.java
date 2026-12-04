@@ -191,6 +191,47 @@ public class EmployeeController {
         return ApiResponse.ok(face);
     }
 
+    /**
+     * 批量物理删除（2026-12-04）：逐个人走与单条删除相同的流程。
+     *
+     * <p>单个失败不影响其它人，返回成功/失败统计与错误明细，前端据此提示。
+     */
+    @PostMapping("/batch-delete")
+    @AuditLog(module = "EMPLOYEE", action = "BATCH_DELETE")
+    public ApiResponse<Map<String, Object>> batchDelete(@RequestBody BatchDeleteRequest body,
+                                                        HttpServletRequest http) {
+        List<Long> ids = body == null || body.ids() == null ? List.of() : body.ids();
+        if (ids.isEmpty()) {
+            return ApiResponse.fail(com.fangke.visitor.common.ErrorCode.PARAM_MISSING.code(), "请先勾选要删除的员工");
+        }
+        Long operator = uid(http);
+        int deleted = 0;
+        List<String> errors = new java.util.ArrayList<>();
+        for (Long id : ids) {
+            try {
+                var employee = service.get(id);
+                try {
+                    dispatchService.revoke(employee, operator);
+                } catch (Exception e) {
+                    // 设备不可达时仍然完成删除，由每天的对账兜底
+                    log.warn("批量删除前撤销授权失败 id={}：{}", id, e.getMessage());
+                }
+                service.purge(id, operator);
+                deleted++;
+            } catch (Exception e) {
+                errors.add("id=" + id + "：" + e.getMessage());
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("deleted", deleted);
+        result.put("failed", errors.size());
+        result.put("errors", errors);
+        return ApiResponse.ok(result);
+    }
+
+    public record BatchDeleteRequest(List<Long> ids) {
+    }
+
     /** 导出员工名单（含人脸照片；手机号/身份证号按甲方要求明文，仅管理员可用，写审计）。 */
     @GetMapping("/export")
     @AuditLog(module = "EMPLOYEE", action = "EXPORT")

@@ -17,12 +17,15 @@
       <el-button type="primary" :icon="Plus" @click="openCreate">新增员工</el-button>
       <el-button :icon="Refresh" @click="syncAll">同步名单</el-button>
       <el-button :icon="Download" :loading="exporting" @click="doExport">导出名单</el-button>
+      <el-button type="danger" plain :icon="Delete" :disabled="selected.length === 0"
+        @click="batchDelete">批量删除<template v-if="selected.length">（{{ selected.length }}）</template></el-button>
       <el-upload :show-file-list="false" :auto-upload="false" accept=".xlsx,.xls" :on-change="onImportFile">
         <el-button :icon="Upload">Excel 导入</el-button>
       </el-upload>
     </div>
 
-    <el-table v-loading="loading" :data="rows" border stripe>
+    <el-table v-loading="loading" :data="rows" border stripe @selection-change="onSelectionChange">
+      <el-table-column type="selection" width="46" fixed="left" />
       <el-table-column prop="name" label="姓名" width="110"  sortable />
       <el-table-column prop="deptName" label="部门" width="110"  sortable />
       <el-table-column prop="plateNo" label="车牌" width="110" sortable>
@@ -155,8 +158,9 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadFile } from 'element-plus'
-import { Download, Plus, Refresh, Upload, UploadFilled } from '@element-plus/icons-vue'
+import { Delete, Download, Plus, Refresh, Upload, UploadFilled } from '@element-plus/icons-vue'
 import {
+  batchDeleteEmployees,
   createEmployee,
   enableEmployee,
   exportEmployees,
@@ -179,6 +183,8 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(20)
 const loading = ref(false)
+const selected = ref<EmployeeView[]>([])
+const deleting = ref(false)
 const exporting = ref(false)
 const query = reactive<{ keyword: string; status: number | undefined; deptId: number | undefined }>({
   keyword: '',
@@ -382,6 +388,39 @@ async function doExport() {
     ElMessage.error(message || '导出失败')
   } finally {
     exporting.value = false
+  }
+}
+
+function onSelectionChange(list: EmployeeView[]) {
+  selected.value = list
+}
+
+/** 勾选批量删除：与单条删除同口径（撤授权、清名单、删照片、删档案，不可恢复） */
+async function batchDelete() {
+  const names = selected.value.map((r) => r.name).slice(0, 8).join('、')
+  const more = selected.value.length > 8 ? ` 等 ${selected.value.length} 人` : ''
+  await ElMessageBox.confirm(
+    `将永久删除 ${selected.value.length} 名员工（${names}${more}）：档案、人脸、车牌、门禁名单一并清除，` +
+      `不可恢复。如只是暂不让其通行，请改用「停用」。确认删除？`,
+    '批量删除员工',
+    { type: 'warning', confirmButtonText: '确认删除', confirmButtonClass: 'el-button--danger' }
+  )
+  deleting.value = true
+  try {
+    const result = await batchDeleteEmployees(selected.value.map((r) => r.id))
+    if (result.failed > 0) {
+      ElMessageBox.alert(
+        `成功删除 ${result.deleted} 人，失败 ${result.failed} 人：\n${(result.errors || []).join('\n')}`,
+        '批量删除结果',
+        { type: 'warning' }
+      )
+    } else {
+      ElMessage.success(`已删除 ${result.deleted} 名员工`)
+    }
+    selected.value = []
+    await load()
+  } finally {
+    deleting.value = false
   }
 }
 

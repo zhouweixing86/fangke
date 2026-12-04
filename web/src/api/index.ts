@@ -294,6 +294,10 @@ export const listEmployees = (params: Record<string, unknown>) =>
 export const exportEmployees = () =>
   http.get('/admin/employee/export', { responseType: 'blob' }) as unknown as Promise<Blob>
 
+/** 批量物理删除：逐个撤授权、清名单、删档案；返回成功/失败统计 */
+export const batchDeleteEmployees = (ids: number[]) =>
+  post<{ deleted: number; failed: number; errors: string[] }>('/admin/employee/batch-delete', { ids })
+
 export const createEmployee = (data: Record<string, unknown>) =>
   post<EmployeeView>('/admin/employee', data)
 
