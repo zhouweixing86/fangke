@@ -552,31 +552,37 @@ async function submitPassword() {
 }
 
 .brand-logo {
-  height: 84px;
+  /* 圆形 Logo 位（2026-12-04 甲方要求），未上传时保持占位 */
+  width: 88px;
+  height: 88px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   border: 1px dashed rgba(255, 255, 255, 0.45);
-  border-radius: 8px;
+  border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
   padding: 6px;
+  overflow: hidden;
 }
 
 .brand.small .brand-logo {
+  width: 44px;
   height: 44px;
-  border-radius: 6px;
 }
 
 .brand-logo img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
 }
 
 .brand-logo-ph {
-  font-size: 12px;
+  font-size: 11px;
   color: rgba(255, 255, 255, 0.75);
-  line-height: 1.4;
+  line-height: 1.35;
+  text-align: center;
 }
 
 /* 底部：折叠/展开 */
