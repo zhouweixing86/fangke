@@ -41,3 +41,4 @@ private/
 
 # 本机开发配置（含真实口令），入库的是 application-dev.yml.example
 server/src/main/resources/application-dev.yml
+web/dist.tar
