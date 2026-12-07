@@ -16,7 +16,20 @@ public class InMemoryDeptRepository implements DeptRepository {
 
     /** id -> {dept, employeeCount} */
     private final Map<Long, Object[]> store = new LinkedHashMap<>();
+    /** id -> 「删除历史」里的员工数（不计入 employeeCount，仅用于删除部门拦截） */
+    private final Map<Long, Long> history = new LinkedHashMap<>();
     private long seq = 1L;
+
+    /** 设定该部门「删除历史」里的员工数（模拟已软删除但未彻底删除的员工）。 */
+    public InMemoryDeptRepository history(long id, long deletedCount) {
+        history.put(id, deletedCount);
+        return this;
+    }
+
+    @Override
+    public long deletedEmployeeCount(Long deptId) {
+        return history.getOrDefault(deptId, 0L);
+    }
 
     public InMemoryDeptRepository put(long id, String code, String name, Long parentId, int sortNo,
                                       long employeeCount) {
