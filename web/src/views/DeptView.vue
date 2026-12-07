@@ -16,7 +16,7 @@
             :underline="false"
             :class="{ 'count-zero': row.employeeCount === 0 }"
             :title="`查看「${row.name}」的在职人员`"
-            @click="openEmployees(row)"
+            @click="openMembers(row)"
           >
             共 {{ row.employeeCount }} 人 ›
           </el-link>
@@ -41,16 +41,45 @@
         <el-button type="primary" :loading="saving" @click="submit">保存</el-button>
       </template>
     </el-dialog>
+
+    <!-- 点「共 N 人」弹出：这个部门的在职人员（只读速览，需要改动再去员工管理） -->
+    <el-dialog v-model="membersVisible" :title="membersTitle" width="960px" top="7vh">
+      <el-table
+        v-loading="membersLoading"
+        :data="members"
+        border
+        stripe
+        max-height="56vh"
+        empty-text="该部门暂无在职人员"
+      >
+        <el-table-column prop="name" label="姓名" width="110" fixed />
+        <el-table-column prop="title" label="岗位" width="130" />
+        <el-table-column prop="phone" label="手机号" width="140" />
+        <el-table-column prop="idCard" label="身份证号" min-width="200" />
+        <el-table-column prop="plateNo" label="车牌号" width="120" />
+        <el-table-column prop="statusText" label="状态" width="90" />
+        <el-table-column prop="remark" label="备注" min-width="140" />
+      </el-table>
+      <template #footer>
+        <span class="members-foot">
+          <span class="text-muted">共 {{ membersTotal }} 人{{ membersTotal > members.length ? `（仅显示前 ${members.length} 人）` : '' }}</span>
+          <span>
+            <el-button @click="membersVisible = false">关闭</el-button>
+            <el-button type="primary" @click="gotoEmployees">去员工管理（可编辑/下发）</el-button>
+          </span>
+        </span>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
-import { createDept, deleteDept, listDepts, updateDept } from '@/api'
-import type { DeptView } from '@/api/types'
+import { createDept, deleteDept, listDepts, listEmployees, updateDept } from '@/api'
+import type { DeptView, EmployeeView } from '@/api/types'
 
 const router = useRouter()
 const loading = ref(false)
@@ -114,9 +143,37 @@ async function remove(row: DeptView) {
   await load()
 }
 
-/** 员工数可点：带着部门条件打开员工管理（在职名单），在那边直接看人/下发/编辑 */
-function openEmployees(row: DeptView) {
-  router.push({ path: '/employees', query: { deptId: String(row.id) } })
+/** 员工数可点：弹窗列出该部门在职人员（只读），需要改动再跳员工管理 */
+const membersVisible = ref(false)
+const membersLoading = ref(false)
+const members = ref<EmployeeView[]>([])
+const membersTotal = ref(0)
+const membersDeptId = ref<number | null>(null)
+const membersTitle = computed(
+  () => `${depts.value.find((d) => d.id === membersDeptId.value)?.name ?? ''} · 在职人员`
+)
+
+async function openMembers(row: DeptView) {
+  membersDeptId.value = row.id
+  members.value = []
+  membersTotal.value = row.employeeCount
+  membersVisible.value = true
+  membersLoading.value = true
+  try {
+    const result = await listEmployees({ deptId: row.id, page: 1, size: 100 })
+    members.value = result.list
+    membersTotal.value = result.total
+  } finally {
+    membersLoading.value = false
+  }
+}
+
+function gotoEmployees() {
+  const id = membersDeptId.value
+  membersVisible.value = false
+  if (id) {
+    router.push({ path: '/employees', query: { deptId: String(id) } })
+  }
 }
 
 onMounted(load)
@@ -125,5 +182,11 @@ onMounted(load)
 <style scoped>
 .count-zero {
   color: var(--el-text-color-secondary);
+}
+
+.members-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 </style>
