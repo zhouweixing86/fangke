@@ -95,4 +95,13 @@ class DeptServiceTest {
         assertEquals(1, service.list().size());
         assertTrue(service.list().stream().noneMatch(d -> "IT".equals(d.code())));
     }
+
+    @Test
+    @DisplayName("不传排序号时新部门排在最后（部门管理按指定顺序排，新建的追加到末尾而不是插到最前）")
+    void createWithoutSortNoAppendsToEnd() {
+        long id = service.create(null, "新建科室", null, null);
+
+        assertEquals(12, service.require(id).sortNo(), "应在现有最大排序号 2 之后加 10");
+        assertEquals("新建科室", service.list().get(service.list().size() - 1).name());
+    }
 }

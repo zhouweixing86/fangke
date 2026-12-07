@@ -74,6 +74,13 @@ public class JdbcDeptRepository implements DeptRepository {
     }
 
     @Override
+    public int nextSortNo() {
+        Integer max = jdbc.queryForObject(
+                "SELECT COALESCE(MAX(sort_no), 0) FROM dept WHERE deleted_at IS NULL", Integer.class);
+        return (max == null ? 0 : max) + 10;
+    }
+
+    @Override
     public long insert(String code, String name, Long parentId, int sortNo) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(connection -> {

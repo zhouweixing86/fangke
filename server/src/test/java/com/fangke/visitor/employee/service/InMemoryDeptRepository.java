@@ -38,6 +38,15 @@ public class InMemoryDeptRepository implements DeptRepository {
     }
 
     @Override
+    public int nextSortNo() {
+        return store.values().stream()
+                .map(row -> (Dept) row[0])
+                .mapToInt(Dept::sortNo)
+                .max()
+                .orElse(0) + 10;
+    }
+
+    @Override
     public List<Dept> findAll() {
         List<Dept> list = new ArrayList<>();
         for (Object[] row : store.values()) {

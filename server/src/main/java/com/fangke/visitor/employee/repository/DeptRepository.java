@@ -32,6 +32,14 @@ public interface DeptRepository {
         return null;
     }
 
+    /**
+     * 新增部门的默认排序号：追加到现有最大排序号之后（甲方口径「其他部门按顺序往下排」，新部门不入到最前面）。
+     * 默认返回 0，测试替身可忽略。
+     */
+    default int nextSortNo() {
+        return 0;
+    }
+
     long insert(String code, String name, Long parentId, int sortNo);
 
     void update(Long id, String name, Long parentId, int sortNo);

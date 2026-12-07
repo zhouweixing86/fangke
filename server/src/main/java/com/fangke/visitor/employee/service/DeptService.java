@@ -48,7 +48,9 @@ public class DeptService {
             throw new BusinessException(ErrorCode.PARAM_INVALID, "部门编码已存在：" + code);
         }
         Long parent = normalizeParent(parentId, null);
-        long id = deptRepository.insert(code, requireName(deptName), parent, sortNo == null ? 0 : sortNo);
+        // 不传排序号时追加到最后（甲方口径：部门管理里按指定顺序排，新建的排后面）
+        int sort = sortNo == null ? deptRepository.nextSortNo() : sortNo;
+        long id = deptRepository.insert(code, requireName(deptName), parent, sort);
         log.info("新增部门 id={} code={} name={}", id, code, deptName);
         return id;
     }

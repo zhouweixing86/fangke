@@ -12,9 +12,9 @@
 |---|---|
 | 生产地址 | `https://lswz.com.cn`（已备案，Let's Encrypt 证书至 2027-02-25）；IP `58.87.99.249` 仍可直连 |
 | 服务 | Spring Boot 3.2.10 / Java 17 单体，systemd `fangke-visitor` :8081，nginx 反代 80/443 |
-| 数据 | MySQL 8（库 `fangke`，**51 张表**，Flyway 53 个迁移全 success，最新 V53）；MinIO 存照片与界面素材 |
+| 数据 | MySQL 8（库 `fangke`，**51 张表**，Flyway 54 个迁移全 success，最新 V54）；MinIO 存照片与界面素材 |
 | 代码量 | 服务端 287 个类 / 约 32 000 行；管理端 23 页 / 约 9 500 行；小程序 16 页 / 约 4 500 行 |
-| 单测 | **322 例全绿**（`mvn -o test`） |
+| 单测 | **325 例全绿**（`mvn -o test`） |
 | 接口 | **234 个端点** / 51 个 Controller |
 | 设备 | device 表 4 台：人行终端走 HTTP 轮询（`PULL`，13 个 `openapi` 端点），车闸相机走 MQTT |
 | 在册人员 | 在职员工 **85** 人（人脸 107 张）、删除历史 7 人；部门 20 个（含客户/司机等临时通行类别）；门点 2 个 |

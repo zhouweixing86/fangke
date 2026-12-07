@@ -202,7 +202,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadFile } from 'element-plus'
 import { Delete, Download, Picture, Plus, Refresh, RefreshLeft, Upload } from '@element-plus/icons-vue'
 import {
@@ -227,6 +228,7 @@ import {
 import type { DeptView, EmployeeView, VisitDict } from '@/api/types'
 
 const rows = ref<EmployeeView[]>([])
+const route = useRoute()
 const total = ref(0)
 const page = ref(1)
 const size = ref(Number(localStorage.getItem('ui.employee-page-size')) || 20)
@@ -684,9 +686,27 @@ function onFaceDrop(event: DragEvent) {
 }
 
 onMounted(async () => {
+  // 部门管理点「共 N 人」会带 ?deptId=xx 进来，直接按该部门过滤
+  const fromQuery = Number(route.query.deptId)
+  if (Number.isFinite(fromQuery) && fromQuery > 0) {
+    query.deptId = fromQuery
+  }
   depts.value = await listDepts()
   await Promise.all([loadPosts(), load()])
 })
+
+// 页面已打开时再从部门管理点进来（只变 query，组件不重建），同样要跟着换部门
+watch(
+  () => route.query.deptId,
+  (value) => {
+    const deptId = Number(value)
+    if (Number.isFinite(deptId) && deptId > 0 && deptId !== query.deptId) {
+      query.deptId = deptId
+      page.value = 1
+      load()
+    }
+  }
+)
 </script>
 
 <style scoped>

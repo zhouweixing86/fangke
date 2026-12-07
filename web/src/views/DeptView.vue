@@ -11,8 +11,15 @@
       <el-table-column prop="name" label="部门分类" min-width="220" sortable />
       <el-table-column label="员工数" width="120">
         <template #default="{ row }">
-          <span v-if="row.employeeCount > 0">{{ row.employeeCount }} 人</span>
-          <span v-else class="text-muted">0</span>
+          <el-link
+            type="primary"
+            :underline="false"
+            :class="{ 'count-zero': row.employeeCount === 0 }"
+            :title="`查看「${row.name}」的在职人员`"
+            @click="openEmployees(row)"
+          >
+            共 {{ row.employeeCount }} 人 ›
+          </el-link>
         </template>
       </el-table-column>
       <el-table-column label="操作" width="160" fixed="right">
@@ -39,11 +46,13 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh } from '@element-plus/icons-vue'
 import { createDept, deleteDept, listDepts, updateDept } from '@/api'
 import type { DeptView } from '@/api/types'
 
+const router = useRouter()
 const loading = ref(false)
 const saving = ref(false)
 const depts = ref<DeptView[]>([])
@@ -105,5 +114,16 @@ async function remove(row: DeptView) {
   await load()
 }
 
+/** 员工数可点：带着部门条件打开员工管理（在职名单），在那边直接看人/下发/编辑 */
+function openEmployees(row: DeptView) {
+  router.push({ path: '/employees', query: { deptId: String(row.id) } })
+}
+
 onMounted(load)
 </script>
+
+<style scoped>
+.count-zero {
+  color: var(--el-text-color-secondary);
+}
+</style>
