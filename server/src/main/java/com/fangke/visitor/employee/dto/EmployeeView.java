@@ -3,6 +3,7 @@ package com.fangke.visitor.employee.dto;
 import com.fangke.visitor.employee.model.Employee;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 /**
@@ -11,7 +12,6 @@ import java.time.format.DateTimeFormatter;
 public record EmployeeView(
         Long id,
         String personNo,
-        String empNo,
         String name,
         Long deptId,
         String deptName,
@@ -22,6 +22,8 @@ public record EmployeeView(
         String statusText,
         LocalDate validFrom,
         LocalDate validTo,
+        /** 软删除时间（删除历史列表显示）；未删除为空 */
+        LocalDateTime deletedAt,
         int faceStatus,
         String faceStatusText,
         boolean canPassByFace,
@@ -34,7 +36,6 @@ public record EmployeeView(
         return new EmployeeView(
                 e.getId(),
                 e.getPersonNo(),
-                e.getEmpNo(),
                 e.getName(),
                 e.getDeptId(),
                 e.getDeptName(),
@@ -45,6 +46,7 @@ public record EmployeeView(
                 statusText(e.getStatus()),
                 e.getValidFrom(),
                 e.getValidTo(),
+                e.getDeletedAt(),
                 e.getFaceStatus(),
                 faceStatusText(e.getFaceStatus()),
                 e.canPassByFace(LocalDate.now()),

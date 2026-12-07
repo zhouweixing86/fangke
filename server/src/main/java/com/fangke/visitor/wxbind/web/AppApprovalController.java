@@ -36,18 +36,22 @@ public class AppApprovalController {
     private final ApprovalService approvalService;
     private final WxBindService wxBindService;
     private final WxBindingRepository bindingRepository;
+    private final com.fangke.visitor.wxbind.repository.DeptQrRepository deptQrRepository;
 
     public AppApprovalController(ApprovalService approvalService, WxBindService wxBindService,
-                                 WxBindingRepository bindingRepository) {
+                                 WxBindingRepository bindingRepository,
+                                 com.fangke.visitor.wxbind.repository.DeptQrRepository deptQrRepository) {
         this.approvalService = approvalService;
         this.wxBindService = wxBindService;
         this.bindingRepository = bindingRepository;
+        this.deptQrRepository = deptQrRepository;
     }
 
     @GetMapping("/count")
     public ApiResponse<Map<String, Object>> count(HttpServletRequest request) {
         long bindId = AppAuthInterceptor.requireApprover(request);
-        return ApiResponse.ok(Map.of("pending", approvalService.appTodoCount(roleCodes(bindId))));
+        return ApiResponse.ok(Map.of("pending",
+                approvalService.appTodoCount(roleCodes(bindId), deptIds(bindId))));
     }
 
     @GetMapping("/todo")
@@ -56,7 +60,7 @@ public class AppApprovalController {
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest request) {
         long bindId = AppAuthInterceptor.requireApprover(request);
-        return ApiResponse.ok(approvalService.appTodoList(roleCodes(bindId), page, size));
+        return ApiResponse.ok(approvalService.appTodoList(roleCodes(bindId), deptIds(bindId), page, size));
     }
 
     @GetMapping("/done")
@@ -95,7 +99,7 @@ public class AppApprovalController {
     public ApiResponse<ApprovalService.DetailView> detail(@PathVariable Long taskId,
                                                           HttpServletRequest request) {
         long bindId = AppAuthInterceptor.requireApprover(request);
-        return ApiResponse.ok(approvalService.appDetail(taskId, roleCodes(bindId)));
+        return ApiResponse.ok(approvalService.appDetail(taskId, roleCodes(bindId), deptIds(bindId)));
     }
 
     @PostMapping("/{taskId}/pass")
@@ -108,7 +112,7 @@ public class AppApprovalController {
         String comment = body == null ? null : asString(body.get("comment"));
         List<Long> gates = body == null ? null : asLongList(body.get("approvedGateIds"));
         return ApiResponse.ok(approvalService.appPass(taskId, bindId, operatorName,
-                roleCodes(bindId), comment, gates));
+                roleCodes(bindId), deptIds(bindId), comment, gates));
     }
 
     @PostMapping("/{taskId}/reject")
@@ -118,7 +122,7 @@ public class AppApprovalController {
         long bindId = AppAuthInterceptor.requireApprover(request);
         String operatorName = bindingRepository.findById(bindId)
                 .map(WxBindingRepository.Binding::name).orElse("微信审批人");
-        approvalService.appReject(taskId, bindId, operatorName, roleCodes(bindId),
+        approvalService.appReject(taskId, bindId, operatorName, roleCodes(bindId), deptIds(bindId),
                 body == null ? null : asString(body.get("comment")));
         return ApiResponse.ok();
     }
@@ -126,6 +130,11 @@ public class AppApprovalController {
     /** 以数据库为准取角色（后台改了角色，小程序 token 可能还是旧的）。 */
     private List<String> roleCodes(long bindId) {
         return wxBindService.roleCodes(bindId);
+    }
+
+    /** 该微信扫码绑定的部门集合：申请单按「区域 → 主责部门」路由，这里据此放行待办。 */
+    private List<Long> deptIds(long bindId) {
+        return deptQrRepository.findDeptIdsByBinding(bindId);
     }
 
     private String asString(Object value) {

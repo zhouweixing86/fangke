@@ -56,7 +56,7 @@
       <view v-for="item in rows" :key="item.taskId" class="item" @click="open(item)">
         <view class="item-head">
           <text class="visitor">{{ item.visitorName || '访客' }}</text>
-          <text class="node">{{ item.nodeName || ('第 ' + item.level + ' 级') }}</text>
+          <text class="node">{{ item.deptName || item.nodeName || ('第 ' + item.level + ' 级') }}</text>
         </view>
         <view class="line">单号：{{ item.appointmentNo || '-' }}</view>
         <view class="line">事由：{{ item.purpose || '-' }}</view>
@@ -87,6 +87,7 @@ import {
 } from '@/api'
 import type { MyApprovalDone, MyNotification, TodoView } from '@/api/types'
 import { ensureVisitorLogin } from '@/utils/visitor'
+import { accumulateSubscribe, isSubscribeAccepted, markSubscribeResult } from '@/utils/ui'
 
 type Tab = 'todo' | 'done' | 'msg'
 type Row = (TodoView & { actionText?: string; actedAt?: string; comment?: string; nodeName?: string })
@@ -204,13 +205,18 @@ function refreshNeedSub() {
     return
   }
   const last = Number(uni.getStorageSync('wx_sub_todo_at') || 0)
-  needSub.value = pending.value > 0 && (Date.now() - last > SUB_COOLDOWN_MS)
+  // 已经长期同意过的，就不再打扰横幅，靠静默累积补额度
+  needSub.value = pending.value > 0 && !isSubscribeAccepted(SUB_TODO)
+    && (Date.now() - last > SUB_COOLDOWN_MS)
 }
 
 function onSubscribe() {
   // #ifdef MP-WEIXIN
   uni.requestSubscribeMessage({
     tmplIds: [SUB_TODO],
+    success: (res: Record<string, string>) => {
+      markSubscribeResult(SUB_TODO, res?.[SUB_TODO])
+    },
     complete: () => {
       uni.setStorageSync('wx_sub_todo_at', Date.now())
       needSub.value = false
@@ -223,6 +229,8 @@ function onSubscribe() {
 }
 
 onShow(() => {
+  // 已同意过的用户：每次进页面静默补一条额度（不弹窗），抵近长期订阅
+  accumulateSubscribe([SUB_TODO])
   load()
 })
 onPullDownRefresh(async () => {
@@ -316,7 +324,7 @@ onPullDownRefresh(async () => {
 }
 
 .chip.active {
-  background: #1989fa;
+  background: #b3261e;
   color: #ffffff;
 }
 
@@ -329,9 +337,9 @@ onPullDownRefresh(async () => {
 }
 
 .tab.active {
-  color: #1989fa;
+  color: #b3261e;
   font-weight: 600;
-  border-bottom: 4rpx solid #1989fa;
+  border-bottom: 4rpx solid #b3261e;
 }
 
 .badge {
@@ -352,7 +360,7 @@ onPullDownRefresh(async () => {
 
 /* 未读消息左侧高亮条 */
 .item.unread {
-  border-left: 6rpx solid #1989fa;
+  border-left: 6rpx solid #b3261e;
 }
 
 .cc-bar {
@@ -379,7 +387,7 @@ onPullDownRefresh(async () => {
 
 .node {
   font-size: 24rpx;
-  color: #1989fa;
+  color: #b3261e;
   background: #eaf3fe;
   padding: 4rpx 14rpx;
   border-radius: 8rpx;

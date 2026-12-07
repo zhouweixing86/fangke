@@ -468,7 +468,8 @@ class ApprovalServiceTest {
         };
 
         service = new ApprovalService(configRepo, templateRepo, taskRepo, actionRepo, appointmentRepo,
-                new FakeVisitorRepo(), adminUserRepo, notify, ccPort, dispatch, gateSelection, qrConfig, flowRepo);
+                new FakeVisitorRepo(), adminUserRepo, notify, ccPort, dispatch, gateSelection, qrConfig, flowRepo,
+                new com.fangke.visitor.employee.service.InMemoryDeptRepository());
 
         appointment = new Appointment();
         appointment.setAppointmentNo("A2026111600001");
@@ -498,6 +499,26 @@ class ApprovalServiceTest {
         assertEquals(1, task.level());
         assertEquals(Appointment.PENDING_L1, appointment.getStatus());
         assertEquals(onlyTaskId(), appointment.getCurrentTaskId());
+    }
+
+    @Test
+    @DisplayName("指定人员节点：每个被指定人一条账号任务，任一人通过即办结")
+    void personNodeCreatesAdminUserTasks() {
+        templateRepo.template = new ApprovalTemplate(9L, "人员流程", ApprovalTemplate.SCOPE_GLOBAL,
+                true, null,
+                List.of(new ApprovalNode(1L, 9L, 1, "分管处领导", ApprovalNode.TYPE_PERSON, null,
+                        ApprovalNode.MODE_ANY, true, List.of(101L, 102L))),
+                List.of());
+
+        service.start(appointment);
+
+        assertEquals(2, taskRepo.store.size(), "两个被指定人应各有一条待办");
+        taskRepo.store.values().forEach(t -> {
+            assertEquals(ApprovalTask.TYPE_ADMIN_USER, t.assigneeType());
+            assertEquals(1, t.level());
+        });
+        assertTrue(taskRepo.store.values().stream().anyMatch(t -> t.assigneeId().equals(101L)));
+        assertTrue(taskRepo.store.values().stream().anyMatch(t -> t.assigneeId().equals(102L)));
     }
 
     @Test

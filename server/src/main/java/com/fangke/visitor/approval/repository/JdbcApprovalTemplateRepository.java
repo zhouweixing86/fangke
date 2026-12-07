@@ -77,6 +77,72 @@ public class JdbcApprovalTemplateRepository implements ApprovalTemplateRepositor
     }
 
     @Override
+    public Optional<ApprovalTemplate> findEnabledForDept(Long deptId) {
+        if (deptId == null) {
+            return findEnabledGlobal();
+        }
+        // 部门专属优先（dept_id 非空的排前面），没有则回退 GLOBAL 兜底模板
+        return jdbc.query("""
+                        SELECT * FROM approval_template
+                        WHERE enabled = 1 AND (dept_id = ? OR dept_id IS NULL)
+                        ORDER BY dept_id IS NULL, id LIMIT 1
+                        """, TEMPLATE_MAPPER, deptId)
+                .stream().findFirst()
+                .map(t -> loadDetail(t, true));
+    }
+
+    @Override
+    public Long deptIdOf(Long templateId) {
+        if (templateId == null) {
+            return null;
+        }
+        List<Long> ids = jdbc.query("SELECT dept_id FROM approval_template WHERE id = ?",
+                (rs, i) -> {
+                    long raw = rs.getLong(1);
+                    return rs.wasNull() ? null : raw;
+                }, templateId);
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    @Override
+    public void saveDept(Long templateId, Long deptId) {
+        jdbc.update("UPDATE approval_template SET dept_id = ? WHERE id = ?", deptId, templateId);
+    }
+
+    @Override
+    public TemplateDept deptScopeOf(Long templateId) {
+        if (templateId == null) {
+            return null;
+        }
+        List<TemplateDept> rows = jdbc.query("""
+                SELECT t.id AS template_id, t.dept_id, d.dept_name
+                FROM approval_template t
+                LEFT JOIN dept d ON d.id = t.dept_id AND d.deleted_at IS NULL
+                WHERE t.id = ?
+                """, (rs, i) -> {
+            long raw = rs.getLong("dept_id");
+            Long deptId = rs.wasNull() ? null : raw;
+            return new TemplateDept(rs.getLong("template_id"), deptId,
+                    deptId == null ? "全单位" : rs.getString("dept_name"));
+        }, templateId);
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    @Override
+    public List<TemplateDept> deptScopes() {
+        return jdbc.query("""
+                SELECT t.id AS template_id, t.dept_id, d.dept_name
+                FROM approval_template t
+                LEFT JOIN dept d ON d.id = t.dept_id AND d.deleted_at IS NULL
+                """, (rs, i) -> {
+            long raw = rs.getLong("dept_id");
+            Long deptId = rs.wasNull() ? null : raw;
+            return new TemplateDept(rs.getLong("template_id"), deptId,
+                    deptId == null ? "全单位" : rs.getString("dept_name"));
+        });
+    }
+
+    @Override
     public Optional<ApprovalNode> findNode(Long nodeId) {
         if (nodeId == null) {
             return Optional.empty();
@@ -129,9 +195,23 @@ public class JdbcApprovalTemplateRepository implements ApprovalTemplateRepositor
                                 approve_mode = VALUES(approve_mode),
                                 allow_edit_gates = VALUES(allow_edit_gates)
                             """,
-                    templateId, seq, node.nodeName(), ApprovalNode.TYPE_ROLE, node.assigneeRole(),
+                    templateId, seq, node.nodeName(), node.assigneeType(),
+                    node.personNode() ? null : node.assigneeRole(),
                     ApprovalNode.normalizeMode(node.approveMode()),
                     node.allowEditGates() ? 1 : 0);
+            // 整改第 5 项：人员节点的指定人整体覆盖（删了再加，保证与页面提交一致）
+            Long nodeId = jdbc.queryForObject(
+                    "SELECT id FROM approval_node WHERE template_id = ? AND seq = ?",
+                    Long.class, templateId, seq);
+            if (nodeId != null) {
+                jdbc.update("DELETE FROM approval_node_user WHERE node_id = ?", nodeId);
+                if (node.personNode() && node.userIds() != null) {
+                    for (Long userId : node.userIds()) {
+                        jdbc.update("INSERT IGNORE INTO approval_node_user (node_id, user_id) VALUES (?, ?)",
+                                nodeId, userId);
+                    }
+                }
+            }
             keep.add(seq);
             seq++;
         }
@@ -179,12 +259,26 @@ public class JdbcApprovalTemplateRepository implements ApprovalTemplateRepositor
         jdbc.update("DELETE FROM approval_template WHERE id = ?", id);
     }
 
+    /** 整改第 5 项：把人员节点的指定人带出来（角色节点不需要）。 */
+    private ApprovalNode withUsers(ApprovalNode node) {
+        if (node.assigneeType() != ApprovalNode.TYPE_PERSON || node.id() == null) {
+            return node;
+        }
+        List<Long> userIds = jdbc.query(
+                "SELECT user_id FROM approval_node_user WHERE node_id = ? ORDER BY id",
+                (rs, i) -> rs.getLong(1), node.id());
+        return new ApprovalNode(node.id(), node.templateId(), node.seq(), node.nodeName(),
+                node.assigneeType(), node.assigneeRole(), node.approveMode(),
+                node.allowEditGates(), userIds);
+    }
+
     private ApprovalTemplate loadDetail(ApprovalTemplate base, boolean withChildren) {
         if (!withChildren) {
             return base;
         }
         List<ApprovalNode> nodes = jdbc.query(
-                "SELECT * FROM approval_node WHERE template_id = ? ORDER BY seq", NODE_MAPPER, base.id());
+                "SELECT * FROM approval_node WHERE template_id = ? ORDER BY seq", NODE_MAPPER, base.id())
+                .stream().map(this::withUsers).toList();
         List<ApprovalCc> ccs = jdbc.query(
                 "SELECT * FROM approval_cc WHERE template_id = ? ORDER BY id", CC_MAPPER, base.id());
         return new ApprovalTemplate(base.id(), base.templateName(), base.scope(), base.enabled(),

@@ -15,10 +15,9 @@ const router = createRouter({
       component: () => import('@/layouts/MainLayout.vue'),
       children: [
         {
+          // 保安工作台已按整改第 14 项取消：登录后直接进业务首页
           path: '',
-          name: 'guard',
-          component: () => import('@/views/GuardView.vue'),
-          meta: { title: '保安工作台', guardOnly: true }
+          redirect: '/visit'
         },
         {
           path: 'devices',
@@ -125,8 +124,9 @@ const router = createRouter({
         {
           path: 'role-qr',
           name: 'role-qr',
-          component: () => import('@/views/RoleQrView.vue'),
-          meta: { title: '角色二维码', adminOnly: true }
+          // 整改：取消角色二维码，同一个菜单位置改为「部门二维码」（按部门扫码获得审批身份）
+          component: () => import('@/views/DeptQrView.vue'),
+          meta: { title: '部门二维码', adminOnly: true }
         },
         {
           path: 'wx-bindings',

@@ -71,10 +71,8 @@ export interface DeviceCapabilityRow {
 
 export interface DeptView {
   id: number
-  code: string
+  /** 界面只填「部门分类」；编码由后台生成，不在界面出现（整改第 3 项） */
   name: string
-  parentId: number
-  sortNo: number
   /** 该部门下的员工数（有员工时不允许删除） */
   employeeCount: number
 }
@@ -82,7 +80,6 @@ export interface DeptView {
 export interface EmployeeView {
   id: number
   personNo: string
-  empNo: string
   name: string
   deptId: number | null
   deptName: string
@@ -95,6 +92,8 @@ export interface EmployeeView {
   statusText: string
   validFrom: string | null
   validTo: string | null
+  /** 软删除时间（删除历史）；未删除为空 */
+  deletedAt?: string | null
   faceStatus: number
   faceStatusText: string
   canPassByFace: boolean
@@ -112,6 +111,10 @@ export interface EmployeeFace {
   current: boolean
   uploadedBy: number
   createdAt: string
+  /** 原图预览地址（预签名，30 分钟有效）；存储未配置时为空 */
+  url?: string
+  /** 下发到设备的压缩件预览地址 */
+  stdUrl?: string
 }
 
 export interface ImportRowError {
@@ -142,7 +145,13 @@ export interface ApprovalNodeView {
   id: number
   seq: number
   nodeName: string
+  /** 1=指定人员 2=按角色（默认） */
+  assigneeType?: number
   assigneeRole: string
+  /** 指定人员节点的后台账号 id（已停用） */
+  userIds?: number[]
+  /** 部门领导节点指定的审批部门；为空＝申请单所属部门 */
+  deptId?: number | null
   approveMode: string
   approveModeText: string
   allowEditGates: boolean
@@ -155,6 +164,9 @@ export interface ApprovalTemplateView {
   id: number
   templateName: string
   scope: string
+  /** 适用部门（整改第 2 项）；null/undefined 表示全单位兜底模板 */
+  deptId?: number | null
+  deptName?: string
   enabled: boolean
   remark: string
   nodes: ApprovalNodeView[]
@@ -471,15 +483,7 @@ export interface PermissionItem {
 
 /* ---------------- 微信角色二维码（C-76） ---------------- */
 
-export interface WxRoleQr {
-  roleId: number
-  roleCode: string
-  roleName: string
-  /** 二维码里的绑定令牌（一角色一个，可重新生成） */
-  token: string
-  /** 已绑定该角色的微信人数 */
-  bindCount: number
-}
+/** 角色二维码（C-76）已下线：统一改为按部门生成二维码，见 DeptQrRow。 */
 
 /** 微信身份（绑定）行（C-77） */
 export interface WxBindingRow {
@@ -490,6 +494,8 @@ export interface WxBindingRow {
   employeeId: number | null
   /** 已授予的角色编码，逗号分隔 */
   roleCodes: string | null
+  /** 已绑定的部门（部门二维码），多个用「、」连接 */
+  deptNames?: string | null
   createdAt: string
 }
 
@@ -522,6 +528,13 @@ export interface VisitDict {
   sort: number
   status: number
   remark: string | null
+  /** 审批部门（仅来访事由 CAUSE 使用，可多选）：所选部门都能收到待办 */
+  deptId?: number | null
+  deptName?: string | null
+  /** 审批部门 id 集合（逗号分隔） */
+  deptIds?: string | null
+  /** 审批部门名称（多个用「、」连接） */
+  deptNames?: string | null
 }
 
 export interface VisitRegisterRow {
@@ -649,6 +662,8 @@ export interface QrVerifyResult {
   employeeName: string | null
   validFrom: string | null
   validTo: string | null
+  /** 软删除时间（删除历史）；未删除为空 */
+  deletedAt?: string | null
 }
 
 /** 车辆通行记录（C-68 车牌识别一期） */

@@ -18,10 +18,14 @@ body {
 }
 
 .page-card {
+  /* 纯白卡片（2026-12-04 去掉毛玻璃：backdrop-filter 会拖慢滚动，
+     而且会让卡片内 el-dialog / el-drawer 的 fixed 定位相对卡片，
+     列表只剩一行时弹窗被压成一条） */
   background: #fff;
-  border-radius: 6px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
   padding: 16px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2px 8px rgba(31, 45, 61, 0.06);
 }
 
 .toolbar {

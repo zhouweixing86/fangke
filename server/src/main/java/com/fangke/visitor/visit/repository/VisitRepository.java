@@ -26,9 +26,26 @@ public class VisitRepository implements AreaLookup, VisitorTypeLookup {
         this.jdbc = jdbc;
     }
 
-    private static final RowMapper<VisitDict> DICT_MAPPER = (rs, i) -> new VisitDict(
-            rs.getLong("id"), rs.getString("dict_type"), rs.getString("name"),
-            rs.getInt("sort"), rs.getInt("status"), rs.getString("remark"));
+    private static final RowMapper<VisitDict> DICT_MAPPER = (rs, i) -> {
+        long dept = rs.getLong("dept_id");
+        Long deptId = rs.wasNull() ? null : dept;
+        return new VisitDict(
+                rs.getLong("id"), rs.getString("dict_type"), rs.getString("name"),
+                rs.getInt("sort"), rs.getInt("status"), rs.getString("remark"),
+                deptId, rs.getString("dept_name"),
+                rs.getString("dept_ids"), rs.getString("dept_names"));
+    };
+
+    /** 区域要带出主责部门名（整改第 22 项），所以字典查询统一走这个带 join 的投影。 */
+    private static final String DICT_SELECT = """
+            SELECT v.id, v.dict_type, v.name, v.sort, v.status, v.remark,
+                   v.dept_id, d.dept_name, v.dept_ids,
+                   (SELECT GROUP_CONCAT(dd.dept_name ORDER BY dd.sort_no, dd.id SEPARATOR '、')
+                      FROM dept dd
+                     WHERE FIND_IN_SET(dd.id, v.dept_ids) AND dd.deleted_at IS NULL) AS dept_names
+            FROM visit_dict v
+            LEFT JOIN dept d ON d.id = v.dept_id AND d.deleted_at IS NULL
+            """;
 
     private static final RowMapper<VisitRegister> REG_MAPPER = (rs, i) -> {
         long area = rs.getLong("area_id");
@@ -65,14 +82,48 @@ public class VisitRepository implements AreaLookup, VisitorTypeLookup {
     /* ---------------- 字典 ---------------- */
 
     public List<VisitDict> listDict(String type, boolean onlyEnabled) {
-        return jdbc.query("SELECT * FROM visit_dict WHERE dict_type = ?"
-                        + (onlyEnabled ? " AND status = 1 " : " ")
-                        + "ORDER BY sort, id",
+        return jdbc.query(DICT_SELECT + " WHERE v.dict_type = ?"
+                        + (onlyEnabled ? " AND v.status = 1 " : " ")
+                        + "ORDER BY v.sort, v.id",
                 DICT_MAPPER, type);
     }
 
     public Optional<VisitDict> findDict(Long id) {
-        return jdbc.query("SELECT * FROM visit_dict WHERE id = ?", DICT_MAPPER, id).stream().findFirst();
+        return jdbc.query(DICT_SELECT + " WHERE v.id = ?", DICT_MAPPER, id).stream().findFirst();
+    }
+
+    /** 区域 → 主责部门（审批路由的第一跳，见整改方案 3.4）。 */
+    public Optional<Long> findDeptIdByArea(Long areaId) {
+        if (areaId == null) {
+            return Optional.empty();
+        }
+        return findDict(areaId)
+                .filter(d -> VisitDict.TYPE_AREA.equals(d.dictType()))
+                .map(VisitDict::deptId);
+    }
+
+    @Override
+    public Long deptIdOf(Long areaId) {
+        return findDeptIdByArea(areaId).orElse(null);
+    }
+
+    /** 事由 → 审批部门（2026-12-02 起由事由决定责任科室）。 */
+    @Override
+    public Long causeDeptIdOf(Long causeId) {
+        List<Long> ids = causeDeptIdsOf(causeId);
+        return ids.isEmpty() ? null : ids.get(0);
+    }
+
+    /** 事由 → 审批部门集合（多选，按选择顺序）。 */
+    @Override
+    public List<Long> causeDeptIdsOf(Long causeId) {
+        if (causeId == null) {
+            return List.of();
+        }
+        return findDict(causeId)
+                .filter(d -> VisitDict.TYPE_CAUSE.equals(d.dictType()))
+                .map(VisitDict::deptIdList)
+                .orElse(List.of());
     }
 
     @Override
@@ -102,13 +153,20 @@ public class VisitRepository implements AreaLookup, VisitorTypeLookup {
         var keyHolder = new org.springframework.jdbc.support.GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement ps = connection.prepareStatement("""
-                    INSERT INTO visit_dict (dict_type, name, sort, status, remark) VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO visit_dict (dict_type, name, sort, status, remark, dept_id, dept_ids)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """, java.sql.Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, dict.dictType());
             ps.setString(2, dict.name());
             ps.setInt(3, dict.sort());
             ps.setInt(4, dict.status());
             ps.setString(5, dict.remark());
+            if (dict.deptId() == null) {
+                ps.setNull(6, java.sql.Types.BIGINT);
+            } else {
+                ps.setLong(6, dict.deptId());
+            }
+            ps.setString(7, dict.deptIds());
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();
@@ -118,9 +176,11 @@ public class VisitRepository implements AreaLookup, VisitorTypeLookup {
         return key.longValue();
     }
 
-    public void updateDict(Long id, String name, int sort, int status, String remark) {
-        jdbc.update("UPDATE visit_dict SET name = ?, sort = ?, status = ?, remark = ? WHERE id = ?",
-                name, sort, status, remark, id);
+    public void updateDict(Long id, String name, int sort, int status, String remark, Long deptId,
+                           String deptIds) {
+        jdbc.update("UPDATE visit_dict SET name = ?, sort = ?, status = ?, remark = ?, dept_id = ?, "
+                + "dept_ids = ? WHERE id = ?",
+                name, sort, status, remark, deptId, deptIds, id);
     }
 
     public void deleteDict(Long id) {

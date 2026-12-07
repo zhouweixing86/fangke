@@ -41,7 +41,27 @@ public record AppointmentCreateRequest(
         /** 来访区域（visit_dict AREA，C-75）；不传表示未指定。*/
         Long areaId,
         /** 备注（C-131）：进库前填写的补充说明，进出出入库台账；不传表示没填。 */
-        String remark) {
+        String remark,
+        /** 结束日期（整改 L13）：不传＝与开始日期同一天；跨天预约时才有值。 */
+        java.time.LocalDate endDate,
+        /** 来访事由（visit_dict CAUSE）：决定审批部门。 */
+        Long causeId) {
+
+    /**
+     * 兼容旧调用（不含 endDate）：加字段前有 1 处主代码 + 8 处单测按位置构造，
+     * 这里用旧签名转一次，避免为了一个可空字段改动全部调用点。
+     */
+    public AppointmentCreateRequest(String visitPhone, String department, String visitorType,
+                                    String purpose, String plateNo, LocalDate startDate,
+                                    LocalTime startTime, LocalTime endTime, VisitorInfo visitor,
+                                    List<MateInfo> mates, String consentVersion, Long gateId,
+                                    Integer gateScope, List<Long> gateIds, String company,
+                                    String position, Integer period, Integer groupCount,
+                                    String wxOpenid, Long areaId, String remark) {
+        this(visitPhone, department, visitorType, purpose, plateNo, startDate, startTime, endTime,
+                visitor, mates, consentVersion, gateId, gateScope, gateIds, company, position,
+                period, groupCount, wxOpenid, areaId, remark, null, null);
+    }
 
     public record VisitorInfo(String name, String idCard, String phone, String company, String position) {
     }

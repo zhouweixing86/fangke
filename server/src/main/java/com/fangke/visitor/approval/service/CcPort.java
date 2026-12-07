@@ -16,8 +16,22 @@ public interface CcPort {
     void ccToRole(String roleCode, Long appointmentId, String appointmentNo, String visitorName,
                   String timeRange, String stage);
 
+    /**
+     * 按部门抄送（整改）：给该部门二维码绑定的人各发一条站内消息。
+     *
+     * <p>用 {@code DEPT:<deptId>} 形式写在 {@code approval_cc.target_value} 里，
+     * 这样不用改表结构就能表达「抄送安全保卫科」这类按部门的抄送。
+     */
+    default void ccToDept(String deptId, Long appointmentId, String appointmentNo, String visitorName,
+                          String timeRange, String stage) {
+    }
+
     static CcPort noop() {
-        return (roleCode, appointmentId, appointmentNo, visitorName, timeRange, stage) -> {
+        return new CcPort() {
+            @Override
+            public void ccToRole(String roleCode, Long appointmentId, String appointmentNo,
+                                 String visitorName, String timeRange, String stage) {
+            }
         };
     }
 }

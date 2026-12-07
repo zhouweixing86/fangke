@@ -43,11 +43,13 @@ public class ApprovalAdminController {
     }
 
     public record NodeRequest(String nodeName, String assigneeRole, String approveMode,
-                              Boolean allowEditGates, List<String> ccRoles) {
+                              Boolean allowEditGates, List<String> ccRoles,
+                              /* 整改第 5 项：1 指定人员 / 2 角色（默认） */
+                              Integer assigneeType, List<Long> userIds, Long deptId) {
     }
 
     public record TemplateRequest(String templateName, Boolean enabled, String remark,
-                                  List<NodeRequest> nodes, List<String> submitCcRoles) {
+                                  List<NodeRequest> nodes, List<String> submitCcRoles, Long deptId) {
     }
 
     private final ApprovalService approvalService;
@@ -140,7 +142,8 @@ public class ApprovalAdminController {
         if (request != null && request.nodes() != null) {
             for (NodeRequest node : request.nodes()) {
                 nodes.add(new ApprovalTemplateAdminService.NodeSpec(node.nodeName(), node.assigneeRole(),
-                        node.approveMode(), node.allowEditGates(), node.ccRoles()));
+                        node.approveMode(), node.allowEditGates(), node.ccRoles(),
+                        node.assigneeType(), node.userIds(), node.deptId()));
             }
         }
         return new ApprovalTemplateAdminService.TemplateSpec(
@@ -148,7 +151,8 @@ public class ApprovalAdminController {
                 request == null ? null : request.enabled(),
                 request == null ? null : request.remark(),
                 nodes,
-                request == null ? List.of() : request.submitCcRoles());
+                request == null ? List.of() : request.submitCcRoles(),
+                request == null ? null : request.deptId());
     }
 
     private Map<String, Object> toView(ApprovalTemplate template) {
@@ -158,6 +162,10 @@ public class ApprovalAdminController {
         view.put("scope", template.scope());
         view.put("enabled", template.enabled());
         view.put("remark", template.remark() == null ? "" : template.remark());
+        // 整改第 2 项：模板的适用部门（null/「全单位」= 兜底模板）
+        var deptScope = templateService.deptScopeOf(template.id());
+        view.put("deptId", deptScope == null ? null : deptScope.deptId());
+        view.put("deptName", deptScope == null ? "全单位" : deptScope.deptName());
 
         List<Map<String, Object>> nodes = new ArrayList<>();
         for (ApprovalNode node : template.orderedNodes()) {
@@ -166,6 +174,11 @@ public class ApprovalAdminController {
             item.put("seq", node.seq());
             item.put("nodeName", node.nodeName());
             item.put("assigneeRole", node.assigneeRole());
+            item.put("assigneeType", node.assigneeType());
+            item.put("userIds", node.userIds() == null ? List.of() : node.userIds());
+            // 部门领导节点指定了「别的部门」时，从 DEPT:<id> 还原出来给前端回显
+            item.put("deptId", node.assigneeRole() != null && node.assigneeRole().startsWith("DEPT:")
+                    ? Long.valueOf(node.assigneeRole().substring(5)) : null);
             item.put("approveMode", node.approveMode());
             item.put("approveModeText", node.modeText());
             item.put("allowEditGates", node.allowEditGates());

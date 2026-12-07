@@ -131,6 +131,7 @@ public class AdminTrafficController {
             @RequestParam(required = false) String channel,
             @RequestParam(required = false) Long deptId,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String cols,
             HttpServletResponse response) throws IOException {
         LocalDate end = to == null ? LocalDate.now() : to;
         LocalDate start = from == null ? end.minusDays(6) : from;
@@ -148,10 +149,9 @@ public class AdminTrafficController {
         response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
         StringBuilder sb = new StringBuilder();
         sb.append('\ufeff');
-        sb.append("日期,人员编号,姓名,类型,部门,通行方式,最早进入,最晚出去,进次数,出次数,总次数\r\n");
+        sb.append("日期,姓名,类型,部门,通行方式,最早进入,最晚出去,进次数,出次数,总次数\r\n");
         for (Map<String, Object> row : rows) {
             sb.append(csv(String.valueOf(row.get("day")))).append(',')
-                    .append(csv(String.valueOf(row.get("personNo")))).append(',')
                     .append(csv(String.valueOf(row.get("personName")))).append(',')
                     .append(csv(String.valueOf(row.get("personTypeText")))).append(',')
                     .append(csv(String.valueOf(row.get("deptName")))).append(',')
@@ -162,8 +162,7 @@ public class AdminTrafficController {
                     .append(csv(String.valueOf(row.get("outCount")))).append(',')
                     .append(csv(String.valueOf(row.get("totalCount")))).append("\r\n");
         }
-        response.getWriter().write(sb.toString());
-        response.getWriter().flush();
+        com.fangke.visitor.common.ExcelExport.write(response, "traffic-summary", sb.toString(), cols);
     }
 
     /** 汇总查询（列表与导出共用），limit 由调用方决定。 */

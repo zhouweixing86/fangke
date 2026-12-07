@@ -2,8 +2,8 @@
   <div class="page-card">
     <el-alert type="info" :closable="false" show-icon class="tip">
       <template #title>审批台账</template>
-      每一次审批动作都会留痕：谁、在哪个节点、什么时候、通过还是驳回、意见与批准门点。
-      可按时间/结果/审批人筛选，导出的 CSV 可直接归档。
+      每一次审批动作都会留痕：谁、在哪个审批科室、什么时候、通过还是驳回、意见与批准门点。
+      可按时间/结果/分管处领导筛选，导出的 Excel 可直接归档。
     </el-alert>
 
     <div class="toolbar">
@@ -13,13 +13,13 @@
         <el-option label="通过" :value="1" />
         <el-option label="驳回" :value="2" />
       </el-select>
-      <el-input v-model="query.operator" placeholder="审批人" clearable style="width: 150px"
+      <el-input v-model="query.operator" placeholder="分管处领导" clearable style="width: 150px"
         @keyup.enter="search" />
       <el-input v-model="query.keyword" placeholder="单号 / 访客" clearable style="width: 180px"
         @keyup.enter="search" />
       <el-button type="primary" @click="search">查询</el-button>
       <el-button :icon="Refresh" @click="load">刷新</el-button>
-      <el-button :icon="Download" @click="doExport">导出</el-button>
+      <el-button :icon="Download" @click="exportVisible = true">导出</el-button>
     </div>
 
     <div class="summary">
@@ -31,10 +31,10 @@
       <el-table-column prop="createdAt" label="审批时间" width="170"  sortable />
       <el-table-column prop="appointmentNo" label="预约单号" width="170"  sortable />
       <el-table-column prop="visitorName" label="访客" width="110"  sortable />
-      <el-table-column label="审批节点" min-width="130">
+      <el-table-column label="审批科室" min-width="130">
         <template #default="{ row }">{{ row.nodeName }}</template>
       </el-table-column>
-      <el-table-column label="审批人" width="130">
+      <el-table-column label="分管处领导" width="150">
         <template #default="{ row }">
           {{ row.operatorName }}
           <el-tag size="small" type="info">{{ row.operatorTypeText }}</el-tag>
@@ -57,6 +57,9 @@
       <el-pagination v-model:current-page="page" v-model:page-size="size" :total="total"
         layout="total, prev, pager, next" @current-change="load" />
     </div>
+
+    <ExportColumnsDialog v-model="exportVisible" title="导出审批台账" :columns="exportColumns"
+      storage-key="export-cols-approval-ledger" @confirm="doExport" />
   </div>
 </template>
 
@@ -66,6 +69,12 @@ import { ElMessage } from 'element-plus'
 import { Download, Refresh } from '@element-plus/icons-vue'
 import { exportApprovalRecords, listApprovalRecords } from '@/api'
 import type { ApprovalRecordRow } from '@/api/types'
+import ExportColumnsDialog from '@/components/ExportColumnsDialog.vue'
+
+const exportVisible = ref(false)
+/** 与后端导出表头一致（不含工号/编码这类已隐藏字段） */
+const exportColumns = ['审批时间', '预约单号', '访客', '审批科室', '分管处领导', '审批来源', '审批结果',
+  '意见', '批准门点']
 
 const rows = ref<ApprovalRecordRow[]>([])
 const total = ref(0)
@@ -108,12 +117,12 @@ function search() {
   load()
 }
 
-async function doExport() {
-  const blob = await exportApprovalRecords(params())
+async function doExport(cols?: string[]) {
+  const blob = await exportApprovalRecords({ ...params(), cols: cols?.join(',') })
   const url = URL.createObjectURL(blob as Blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `审批台账-${new Date().toISOString().slice(0, 10)}.csv`
+  link.download = `审批台账-${new Date().toISOString().slice(0, 10)}.xlsx`
   link.click()
   URL.revokeObjectURL(url)
   ElMessage.success('已导出')

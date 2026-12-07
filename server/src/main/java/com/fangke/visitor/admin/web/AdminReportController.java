@@ -123,6 +123,7 @@ public class AdminReportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             HttpServletRequest request,
+            @RequestParam(required = false) String cols,
             HttpServletResponse response) throws IOException {
         RoleGuard.requireAdmin(request);
         ReportService.Range range = service.resolveRange(from, to);
@@ -156,8 +157,7 @@ public class AdminReportController {
                     .append(row.eventPass()).append(',')
                     .append(row.eventFail()).append("\r\n");
         }
-        response.getWriter().write(sb.toString());
-        response.getWriter().flush();
+        com.fangke.visitor.common.ExcelExport.write(response, "report", sb.toString(), cols);
     }
 
     private Map<String, Object> row(String key, long total, long a, long b) {

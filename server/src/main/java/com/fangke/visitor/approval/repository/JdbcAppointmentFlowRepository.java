@@ -16,7 +16,9 @@ public class JdbcAppointmentFlowRepository implements AppointmentFlowRepository 
             rs.getString("node_name"),
             rs.getString("assignee_role"),
             rs.getInt("allow_edit_gates") == 1,
-            FlowNode.splitRoles(rs.getString("cc_roles")));
+            FlowNode.splitRoles(rs.getString("cc_roles")),
+            rs.getInt("assignee_type"),
+            rs.getString("assignee_ids"));
 
     private final JdbcTemplate jdbc;
 
@@ -32,11 +34,12 @@ public class JdbcAppointmentFlowRepository implements AppointmentFlowRepository 
         }
         for (FlowNode node : nodes) {
             jdbc.update("""
-                            INSERT INTO appointment_flow (appointment_id, seq, node_name, assignee_role,
-                                allow_edit_gates, cc_roles)
-                            VALUES (?, ?, ?, ?, ?, ?)
+                            INSERT INTO appointment_flow (appointment_id, seq, node_name, assignee_type,
+                                assignee_role, assignee_ids, allow_edit_gates, cc_roles)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                             """,
-                    appointmentId, node.seq(), node.nodeName(), node.assigneeRole(),
+                    appointmentId, node.seq(), node.nodeName(), node.assigneeType(),
+                    node.assigneeRole(), node.assigneeIds(),
                     node.allowEditGates() ? 1 : 0, node.ccRolesText());
         }
     }

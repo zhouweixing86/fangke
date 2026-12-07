@@ -48,6 +48,12 @@ public class Appointment {
     private String purpose;
     /** 来访区域（visit_dict AREA，C-75）；历史单据为空 */
     private Long areaId;
+    /** 审批部门（整改第 2 项）：提交时由来访事由推导，审批按该部门模板路由 */
+    private Long deptId;
+    /** 审批部门集合（逗号分隔，提交时快照）：多个部门都能看到待办，任一通过即办结 */
+    private String deptIds;
+    /** 来访事由（visit_dict CAUSE）：决定审批部门 */
+    private Long causeId;
     /** 来访公司（团体预约时为负责人公司） */
     private String company;
     /** 来访人职务 */
@@ -181,6 +187,30 @@ public class Appointment {
 
     public void setAreaId(Long areaId) {
         this.areaId = areaId;
+    }
+
+    public Long getDeptId() {
+        return deptId;
+    }
+
+    public void setDeptId(Long deptId) {
+        this.deptId = deptId;
+    }
+
+    public Long getCauseId() {
+        return causeId;
+    }
+
+    public void setCauseId(Long causeId) {
+        this.causeId = causeId;
+    }
+
+    public String getDeptIds() {
+        return deptIds;
+    }
+
+    public void setDeptIds(String deptIds) {
+        this.deptIds = deptIds;
     }
 
     public String getCompany() {

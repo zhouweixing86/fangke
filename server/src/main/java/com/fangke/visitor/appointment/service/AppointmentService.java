@@ -97,7 +97,7 @@ public class AppointmentService {
                                      String ip, String ua) {
         Validated v = validate(request, source);
         LocalDateTime start = LocalDateTime.of(v.date, v.startTime);
-        LocalDateTime end = LocalDateTime.of(v.date, v.endTime);
+        LocalDateTime end = LocalDateTime.of(v.endDate, v.endTime);
 
         Visitor visitor = visitorService.resolveOrCreate(v.visitorName, v.visitorIdCard, v.visitorPhone,
                 request.visitor().company());
@@ -127,6 +127,13 @@ public class AppointmentService {
         appointment.setVisitorType(v.visitorType);
         appointment.setPurpose(v.purpose);
         appointment.setAreaId(v.areaId);
+        appointment.setCauseId(v.causeId);
+        // 整改（2026-12-02）：审批部门改由「来访事由」决定，可多选；区域不再绑部门
+        java.util.List<Long> causeDepts = v.causeId == null
+                ? java.util.List.of() : areaLookup.causeDeptIdsOf(v.causeId);
+        appointment.setDeptId(causeDepts.isEmpty() ? null : causeDepts.get(0));
+        appointment.setDeptIds(causeDepts.isEmpty() ? null
+                : causeDepts.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));
         appointment.setCompany(v.company);
         appointment.setPosition(v.position);
         appointment.setPeriod(v.period);
@@ -237,9 +244,10 @@ public class AppointmentService {
     @Transactional
     public void cancel(String appointmentNo, String reason) {
         Appointment a = getByNo(appointmentNo);
-        if (a.getStatus() != Appointment.PENDING_L1 && a.getStatus() != Appointment.PENDING_L2) {
+        if (a.getStatus() != Appointment.PENDING_L1 && a.getStatus() != Appointment.PENDING_L2
+                && a.getStatus() != Appointment.APPROVED) {
             throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED,
-                    "当前状态（" + Appointment.statusText(a.getStatus()) + "）不能撤回");
+                    "当前状态（" + Appointment.statusText(a.getStatus()) + "）不能取消");
         }
         a.setStatus(Appointment.WITHDRAWN);
         a.setCancelReason(trimToNull(reason));
@@ -255,7 +263,7 @@ public class AppointmentService {
                              String purpose, String company, String position, int period, String plateNo,
                              LocalDate date, LocalTime startTime,
                              LocalTime endTime, List<AppointmentCreateRequest.MateInfo> mates,
-                             String consentVersion, Long areaId) {
+                             String consentVersion, Long areaId, LocalDate endDate, Long causeId) {
     }
 
     private Validated validate(AppointmentCreateRequest request, int source) {
@@ -338,9 +346,17 @@ public class AppointmentService {
             throw new BusinessException(ErrorCode.INVITE_LIMIT_EXCEEDED,
                     "代邀有效期最长 " + INVITE_MAX_DAYS + " 天");
         }
-        if (!endTime.isAfter(startTime)) {
+        // 跨天预约（整改 L13）：结束日期不传＝同一天；同一天时结束时间必须晚于开始时间
+        LocalDate endDate = request.endDate() == null ? date : request.endDate();
+        if (endDate.isBefore(date)) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "结束日期不能早于开始日期");
+        }
+        if (endDate.isAfter(today.plusDays(MAX_ADVANCE_DAYS))) {
             throw new BusinessException(ErrorCode.PARAM_INVALID,
-                    "结束时间必须晚于开始时间（暂不支持跨天预约）");
+                    "结束日期最多提前 " + MAX_ADVANCE_DAYS + " 天");
+        }
+        if (endDate.equals(date) && !endTime.isAfter(startTime)) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "结束时间必须晚于开始时间");
         }
 
         // 同行人统一「随行一次放行」：只登记姓名 + 手机号，跟主访客一起进门，不单独下发名单
@@ -388,7 +404,7 @@ public class AppointmentService {
         }
         return new Validated(name, idCard, visitorPhone, visitPhone, visitEmployeeId, visitorType,
                 trimToNull(purpose), company, position, period, trimToNull(plateNo), date,
-                startTime, endTime, normalizedMates, consentVersion, areaId);
+                startTime, endTime, normalizedMates, consentVersion, areaId, endDate, request.causeId());
     }
 
     private AppointmentView toView(Appointment a, Visitor visitor) {

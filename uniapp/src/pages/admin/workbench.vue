@@ -320,7 +320,7 @@ onPullDownRefresh(async () => {
 }
 
 .link {
-  color: #1989fa;
+  color: #b3261e;
   font-size: 13px;
 }
 
@@ -358,7 +358,7 @@ onPullDownRefresh(async () => {
   background: #fff;
   border-radius: 8px;
   font-size: 13px;
-  color: #1989fa;
+  color: #b3261e;
 }
 
 .chips {
@@ -376,7 +376,7 @@ onPullDownRefresh(async () => {
 }
 
 .chip.active {
-  background: #1989fa;
+  background: #b3261e;
   color: #fff;
 }
 .mask {

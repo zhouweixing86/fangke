@@ -2,7 +2,7 @@
   <div class="login-page" :style="bgStyle">
     <div class="login-wrap">
       <div class="login-card">
-        <div class="login-title">访客管理系统</div>
+        <div class="login-title">粮储黑龙江局二三五处安全管理智慧平台</div>
         <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
           <el-form-item label="用户名" prop="username">
             <el-input v-model="form.username" placeholder="请输入用户名" autocomplete="username" />

@@ -63,6 +63,7 @@ public class ApprovalLedgerController {
             @RequestParam(required = false) Integer action,
             @RequestParam(required = false) String operator,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String cols,
             HttpServletResponse response) throws IOException {
         List<AdminQueryRepository.ApprovalRecordRow> rows = queryRepository
                 .searchApprovalRecords(from, to, action, operator, keyword, 0, 5000);
@@ -71,7 +72,7 @@ public class ApprovalLedgerController {
                 "attachment; filename=\"approval-ledger-" + LocalDate.now() + ".csv\"");
         StringBuilder sb = new StringBuilder();
         sb.append('\ufeff');
-        sb.append("审批时间,预约单号,访客,审批节点,审批人,审批来源,审批结果,意见,批准门点\r\n");
+        sb.append("审批时间,预约单号,访客,审批科室,分管处领导,审批来源,审批结果,意见,批准门点\r\n");
         for (AdminQueryRepository.ApprovalRecordRow row : rows) {
             sb.append(csv(DATETIME.format(row.createdAt()))).append(',')
                     .append(csv(row.appointmentNo())).append(',')
@@ -83,8 +84,7 @@ public class ApprovalLedgerController {
                     .append(csv(row.comment())).append(',')
                     .append(csv(gateNames(row.gateSnapshot()))).append("\r\n");
         }
-        response.getWriter().write(sb.toString());
-        response.getWriter().flush();
+        com.fangke.visitor.common.ExcelExport.write(response, "approval-ledger", sb.toString(), cols);
     }
 
     private Map<String, Object> toView(AdminQueryRepository.ApprovalRecordRow row) {

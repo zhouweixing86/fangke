@@ -8,10 +8,9 @@
         <view class="row"><text class="label">证件号</text><text>{{ detail.idCardMask }}</text></view>
         <view class="row"><text class="label">类型/事由</text><text>{{ detail.visitorType }} · {{ detail.purpose || '-' }}</text></view>
         <view class="row"><text class="label">来访时间</text><text>{{ detail.startTime }} ~ {{ detail.endTime }}</text></view>
-        <view class="row"><text class="label">被访人手机</text><text>{{ detail.visitPhoneMask || '-' }}</text></view>
         <view class="row">
-          <text class="label">审批节点</text>
-          <text>{{ detail.nodeName || ('第 ' + detail.level + ' 级') }}（{{ detail.statusText }}）</text>
+          <text class="label">审批科室</text>
+          <text>{{ detail.deptName || detail.nodeName || ('第 ' + detail.level + ' 级') }}（{{ detail.statusText }}）</text>
         </view>
         <view class="row">
           <text class="label">批准门点</text>
@@ -38,7 +37,7 @@
       </view>
 
       <view v-if="detail.canAct" class="footer-bar">
-        <button class="foot-btn ghost" @click="reject">驳回</button>
+        <button class="foot-btn ghost" :disabled="submitting" @click="reject">驳回</button>
         <button class="foot-btn primary" :loading="submitting" @click="pass">通过</button>
       </view>
     </template>
@@ -81,6 +80,7 @@ async function load() {
 }
 
 async function pass() {
+  if (submitting.value) return // 防抖：连点只提交一次，避免生成多条一样的审批记录
   submitting.value = true
   try {
     const result = await approveTask(taskId.value, {
@@ -94,6 +94,7 @@ async function pass() {
 }
 
 async function reject() {
+  if (submitting.value) return // 防抖：连点只会提交一次
   if (!comment.value.trim()) return showToast('驳回必须填写原因')
   submitting.value = true
   try {
@@ -208,7 +209,7 @@ onLoad(async (options: Record<string, string>) => {
 }
 
 .foot-btn.primary {
-  background: #1989fa;
+  background: #b3261e;
   color: #ffffff;
 }
 

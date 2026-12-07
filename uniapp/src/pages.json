@@ -28,7 +28,7 @@
   "globalStyle": {
     "navigationBarTextStyle": "white",
     "navigationBarTitleText": "访客通行",
-    "navigationBarBackgroundColor": "#1989fa",
-    "backgroundColor": "#f5f6f8"
+    "navigationBarBackgroundColor": "#b3261e",
+    "backgroundColor": "#fdf3f2"
   }
 }

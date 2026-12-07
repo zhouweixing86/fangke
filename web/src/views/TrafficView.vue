@@ -22,11 +22,11 @@
         <el-option label="行人" value="PEDESTRIAN" />
         <el-option label="车辆" value="VEHICLE" />
       </el-select>
-      <el-input v-model="query.keyword" placeholder="姓名 / 人员编号" clearable style="width: 170px"
+      <el-input v-model="query.keyword" placeholder="姓名" clearable style="width: 170px"
         @keyup.enter="search" />
       <el-button type="primary" @click="search">查询</el-button>
       <el-button :icon="Refresh" @click="load">刷新</el-button>
-      <el-button :icon="Download" :loading="exporting" @click="doExport">导出</el-button>
+      <el-button :icon="Download" :loading="exporting" @click="exportVisible = true">导出</el-button>
       <span class="spacer" />
       <span class="text-muted">一人一天一行：最早进入 / 最晚出去，点「详情」看当天全部进出与审批</span>
     </div>
@@ -34,7 +34,6 @@
     <el-table v-loading="loading" :data="rows" border stripe>
       <el-table-column prop="day" label="日期" width="110"  sortable />
       <el-table-column prop="personName" label="姓名" width="110"  sortable />
-      <el-table-column prop="personNo" label="人员编号" width="140"  sortable />
       <el-table-column label="人员类型" width="95">
         <template #default="{ row }">
           <el-tag :type="row.personType === 'EMPLOYEE' ? 'primary' : 'success'" size="small">
@@ -66,7 +65,8 @@
 
     <div class="pager">
       <el-pagination v-model:current-page="page" v-model:page-size="size" :total="total"
-        layout="total, prev, pager, next" @current-change="load" />
+        :page-sizes="PAGE_SIZES" layout="total, sizes, prev, pager, next, jumper"
+        @current-change="load" @size-change="onSizeChange" />
     </div>
     </template>
 
@@ -87,7 +87,7 @@
           <el-option label="放行" :value="1" />
           <el-option label="拒绝" :value="0" />
         </el-select>
-        <el-input v-model="vehKeyword" placeholder="车牌 / 姓名 / 人员编号" clearable
+        <el-input v-model="vehKeyword" placeholder="车牌 / 姓名" clearable
           style="width: 200px" @keyup.enter="searchVehicle" />
         <el-button type="primary" @click="searchVehicle">查询</el-button>
         <el-button :icon="Refresh" @click="loadVehicle">刷新</el-button>
@@ -112,11 +112,6 @@
               </el-tag>
             </template>
             <el-tag v-else type="info" size="small" effect="plain">{{ row.matchedTypeText }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="人员编号" width="140">
-          <template #default="{ row }">
-            <span :class="{ 'text-muted': !row.personNo }">{{ row.personNo || '-' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="门点" width="140">
@@ -155,7 +150,8 @@
 
       <div class="pager">
         <el-pagination v-model:current-page="vehPage" v-model:page-size="vehSize" :total="vehTotal"
-          layout="total, prev, pager, next" @current-change="loadVehicle" />
+          :page-sizes="PAGE_SIZES" layout="total, sizes, prev, pager, next, jumper"
+          @current-change="loadVehicle" @size-change="onVehSizeChange" />
       </div>
     </template>
 
@@ -163,7 +159,7 @@
       <div class="toolbar">
         <el-date-picker v-model="denyRange" type="daterange" value-format="YYYY-MM-DD"
           start-placeholder="开始日期" end-placeholder="结束日期" style="width: 240px" />
-        <el-input v-model="denyKeyword" placeholder="姓名 / 人员编号 / 证件号" clearable
+        <el-input v-model="denyKeyword" placeholder="姓名 / 证件号" clearable
           style="width: 200px" @keyup.enter="loadDenied" />
         <el-button type="primary" @click="loadDenied">查询</el-button>
         <el-button :icon="Refresh" @click="loadDenied">刷新</el-button>
@@ -183,8 +179,7 @@
         <el-table-column prop="identifyTypeText" label="识别方式" width="95"  sortable />
         <el-table-column prop="personName" label="姓名" width="110"  sortable />
         <el-table-column prop="idCardMask" label="证件号" width="150"  sortable />
-        <el-table-column prop="personNo" label="人员编号" width="130"  sortable />
-        <el-table-column label="原因" min-width="150">
+          <el-table-column label="原因" min-width="150">
           <template #default="{ row }">
             <el-tag v-if="row.failReason" type="danger" size="small" effect="plain">
               {{ row.failReason }}
@@ -205,7 +200,8 @@
 
       <div class="pager">
         <el-pagination v-model:current-page="denyPage" v-model:page-size="denySize" :total="denyTotal"
-          layout="total, prev, pager, next" @current-change="loadDenied" />
+          :page-sizes="PAGE_SIZES" layout="total, sizes, prev, pager, next, jumper"
+          @current-change="loadDenied" @size-change="onDenySizeChange" />
       </div>
     </template>
 
@@ -213,13 +209,10 @@
       <template v-if="detail">
         <el-descriptions v-if="detail.personType === 'EMPLOYEE'" :column="3" border size="small">
           <el-descriptions-item label="姓名">{{ detail.personName || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="工号">{{ detail.empNo || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="人员编号">{{ detail.personNo }}</el-descriptions-item>
           <el-descriptions-item label="部门">
             <el-tag size="small" type="info">{{ detail.deptName || '未分配' }}</el-tag>
           </el-descriptions-item>
           <el-descriptions-item label="职务">{{ detail.title || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="状态">{{ detail.statusText || '-' }}</el-descriptions-item>
           <el-descriptions-item label="手机">{{ detail.phoneMask || '-' }}</el-descriptions-item>
           <el-descriptions-item label="车牌">{{ detail.plateNo || '-' }}</el-descriptions-item>
           <el-descriptions-item label="证件有效期">
@@ -229,7 +222,6 @@
 
         <el-descriptions v-else :column="2" border size="small">
           <el-descriptions-item label="姓名">{{ detail.personName || '-' }}</el-descriptions-item>
-          <el-descriptions-item label="人员编号">{{ detail.personNo }}</el-descriptions-item>
           <el-descriptions-item label="单位">{{ detail.company || '-' }}</el-descriptions-item>
           <el-descriptions-item label="手机">{{ detail.phoneMask || '-' }}</el-descriptions-item>
           <el-descriptions-item label="人脸">
@@ -255,7 +247,6 @@
             <el-descriptions :column="2" size="small" border>
               <el-descriptions-item label="事由" :span="2">{{ a.purpose || '-' }}</el-descriptions-item>
               <el-descriptions-item label="访客类型">{{ a.visitorType || '-' }}</el-descriptions-item>
-              <el-descriptions-item label="被访人">{{ a.visitEmployeeName || '-' }}</el-descriptions-item>
               <el-descriptions-item label="批准门点">{{ a.approvedGates || '-' }}</el-descriptions-item>
               <el-descriptions-item label="车牌">{{ a.plateNo || '-' }}</el-descriptions-item>
               <el-descriptions-item label="随行人员">
@@ -323,12 +314,16 @@
       </div>
       <el-empty v-else description="该记录没有照片" />
     </el-dialog>
+
+    <ExportColumnsDialog v-model="exportVisible" title="导出通行汇总" :columns="exportColumns"
+      storage-key="export-cols-traffic" :loading="exporting" @confirm="doExport" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { Download, Refresh } from '@element-plus/icons-vue'
+import ExportColumnsDialog from '@/components/ExportColumnsDialog.vue'
 import { ElMessage } from 'element-plus'
 import {
   exportTrafficSummary,
@@ -346,10 +341,28 @@ const activeTab = ref<'traffic' | 'vehicle' | 'denied'>('traffic')
 
 const loading = ref(false)
 const exporting = ref(false)
+const exportVisible = ref(false)
+/** 与后端导出表头一致 */
+const exportColumns = ['日期', '姓名', '类型', '部门', '通行方式', '最早进入', '最晚出去',
+  '进次数', '出次数', '总次数']
 const rows = ref<TrafficRow[]>([])
 const total = ref(0)
 const page = ref(1)
-const size = ref(20)
+const PAGE_SIZES = [10, 20, 50, 100]
+const size = ref(Number(localStorage.getItem('ui.traffic-page-size')) || 20)
+function onSizeChange() {
+  localStorage.setItem('ui.traffic-page-size', String(size.value))
+  page.value = 1
+  load()
+}
+function onVehSizeChange() {
+  vehPage.value = 1
+  loadVehicle()
+}
+function onDenySizeChange() {
+  denyPage.value = 1
+  loadDenied()
+}
 const depts = ref<DeptView[]>([])
 
 /* ---------------- 拒绝记录 ---------------- */
@@ -482,14 +495,14 @@ function filters() {
   }
 }
 
-async function doExport() {
+async function doExport(cols?: string[]) {
   exporting.value = true
   try {
-    const blob = await exportTrafficSummary(filters())
+    const blob = await exportTrafficSummary({ ...filters(), cols: cols?.join(',') })
     const url = URL.createObjectURL(blob as Blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `通行汇总-${new Date().toISOString().slice(0, 10)}.csv`
+    link.download = `通行汇总-${new Date().toISOString().slice(0, 10)}.xlsx`
     link.click()
     URL.revokeObjectURL(url)
     ElMessage.success('已导出')

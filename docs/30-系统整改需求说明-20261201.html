@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>出入库安全智慧管理平台 整改需求说明</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 16mm 16mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "SimSun", "Songti SC", serif;
+    font-size: 10.5pt;
+    line-height: 1.65;
+    color: #000;
+    margin: 0;
+  }
+  h1 {
+    font-family: "SimHei", "Heiti SC", sans-serif;
+    font-size: 20pt;
+    text-align: center;
+    letter-spacing: 2px;
+    margin: 6mm 0 2mm;
+  }
+  .sub-title {
+    text-align: center;
+    font-size: 11.5pt;
+    color: #333;
+    margin-bottom: 3mm;
+  }
+  .meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9.5pt;
+    color: #333;
+    border-bottom: 1.2pt solid #8b0000;
+    padding-bottom: 2mm;
+    margin-bottom: 5mm;
+  }
+  h2 {
+    font-family: "SimHei", "Heiti SC", sans-serif;
+    font-size: 13pt;
+    margin: 6mm 0 2.5mm;
+    padding-left: 2mm;
+    border-left: 3pt solid #8b0000;
+    page-break-after: avoid;
+  }
+  h3 {
+    font-family: "SimHei", "Heiti SC", sans-serif;
+    font-size: 11pt;
+    margin: 4mm 0 1.5mm;
+    page-break-after: avoid;
+  }
+  p { margin: 0 0 2mm; text-indent: 2em; }
+  p.no-indent { text-indent: 0; }
+  ul, ol { margin: 0 0 2mm; padding-left: 8mm; }
+  li { margin-bottom: 1.2mm; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+    margin: 2mm 0 3mm;
+  }
+  th, td {
+    border: 0.6pt solid #666;
+    padding: 1.4mm 1.8mm;
+    vertical-align: top;
+    text-align: left;
+  }
+  th {
+    background: #f0f0f0;
+    font-family: "SimHei", "Heiti SC", sans-serif;
+    font-weight: normal;
+    text-align: center;
+  }
+  td.c { text-align: center; }
+  .pri { text-align: center; white-space: nowrap; }
+  .pri-a { color: #8b0000; }
+  .note {
+    background: #fafafa;
+    border: 0.6pt solid #bbb;
+    padding: 2.5mm 3mm;
+    margin: 2mm 0 3mm;
+    font-size: 9.8pt;
+  }
+  .note p { text-indent: 0; margin: 0 0 1.2mm; }
+  .item { margin-bottom: 3mm; page-break-inside: avoid; }
+  .item-title {
+    font-family: "SimHei", "Heiti SC", sans-serif;
+    font-size: 10.5pt;
+    margin-bottom: 1mm;
+  }
+  .item .row { text-indent: 0; margin: 0 0 0.8mm; padding-left: 1.6em; }
+  .item .label { font-weight: bold; }
+  .appendix { font-size: 9.5pt; color: #333; }
+  .appendix li { margin-bottom: 1mm; }
+  .page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<h1>出入库安全智慧管理平台<br />整改需求说明</h1>
+<div class="sub-title">（依据 2026 年 12 月 1 日现场沟通意见整理，共 20 项）</div>
+
+<div class="meta">
+  <span>项目名称：出入库安全智慧管理平台</span>
+  <span>版本：V1.0</span>
+  <span>编制日期：2026 年 12 月 1 日</span>
+</div>
+
+<h2>一、说明</h2>
+<p>本文件依据甲方于 2026 年 12 月 1 日现场提出的整改意见整理形成，共 20 项。原文为现场速记，本文件逐项补充了「现状问题—整改要求—影响范围」，以便统一理解、安排开发与后续验收。</p>
+<p>各项需求按业务模块归集为四类：基础资料、审批管理、访客申请（小程序）、通行记录与界面。每项均标注建议优先级：<b>A 类</b>为影响日常使用、建议首批整改；<b>B 类</b>为体验与规范性调整；<b>C 类</b>为文案与显示微调。</p>
+<p>文中对现场意见理解存在多种可能的，已在第五章「需甲方确认事项」中单列，确认后即按确认口径实施。</p>
+
+<h2>二、整改需求汇总表</h2>
+<table>
+  <thead>
+    <tr>
+      <th style="width: 8%">序号</th>
+      <th style="width: 16%">模块</th>
+      <th style="width: 42%">整改要求（摘要）</th>
+      <th style="width: 24%">影响范围</th>
+      <th style="width: 10%">优先级</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td class="c">1</td><td>基础资料·员工</td><td>新增员工时取消「工号」字段，不再填写、也不再显示</td><td>员工新增/编辑/列表/导出</td><td class="pri pri-a">A</td></tr>
+    <tr><td class="c">2</td><td>审批管理</td><td>审批配置按部门管理：每个部门可配一套审批配置，按访客「去哪个部门办事」路由到对应部门审批</td><td>审批配置、审批流转</td><td class="pri pri-a">A</td></tr>
+    <tr><td class="c">3</td><td>基础资料·部门</td><td>部门管理字段精简：「部门名称」改为「部门分类」，去掉部门编码、上级部门、排序</td><td>部门管理、相关下拉</td><td class="pri pri-a">A</td></tr>
+    <tr><td class="c">4</td><td>访客申请</td><td>访客申请时间精确到「时:分」，不再只选全天/上午/下午</td><td>小程序申请、审批、授权时段</td><td class="pri pri-a">A</td></tr>
+    <tr><td class="c">5</td><td>审批管理</td><td>审批节点支持三种处理方式：指定人员审核、指定角色审核、抄送</td><td>审批配置、待办、消息</td><td class="pri pri-a">A</td></tr>
+    <tr><td class="c">6</td><td>基础资料·部门</td><td>新增科室「处党委成员」，用于录入处领导（领导不隶属任何业务部门）</td><td>部门、员工、审批</td><td class="pri pri-a">A</td></tr>
+    <tr><td class="c">7</td><td>基础资料·员工</td><td>员工管理增加删除功能，按甲方要求直接物理删除</td><td>员工管理</td><td class="pri pri-a">A</td></tr>
+    <tr><td class="c">8</td><td>基础资料·门点</td><td>门点管理取消「编码」显示</td><td>门点管理、门点下拉</td><td class="pri">C</td></tr>
+    <tr><td class="c">9</td><td>报表导出</td><td>系统内所有导出统一改为 Excel（.xlsx）</td><td>全部导出入口</td><td class="pri">B</td></tr>
+    <tr><td class="c">10</td><td>文案调整</td><td>「审批节点」改为「审批科室」；「审批人」改为「分管处领导」</td><td>审批配置、审批详情、提示语</td><td class="pri">C</td></tr>
+    <tr><td class="c">11</td><td>角色二维码</td><td>角色二维码按组织架构分配展示；不体现「粮食监管组」，仅展示横向排列的那一批</td><td>角色二维码页</td><td class="pri">B</td></tr>
+    <tr><td class="c">12</td><td>微信身份</td><td>列名更名：「已授予角色」→「科室」，「员工档案」→「科室负责人」，「openid」→「微信ID」</td><td>微信身份页</td><td class="pri">C</td></tr>
+    <tr><td class="c">13</td><td>小程序界面</td><td>小程序页面风格与管理后台保持一致（红色主题）</td><td>小程序全部页面</td><td class="pri">B</td></tr>
+    <tr><td class="c">14</td><td>管理端</td><td>取消「保安工作台」页面</td><td>登录后首页、菜单</td><td class="pri">B</td></tr>
+    <tr><td class="c">15</td><td>访客申请</td><td>「公司」改为「单位/个人」且非必填（可填个人）；去掉「职务」</td><td>小程序申请页</td><td class="pri">B</td></tr>
+    <tr><td class="c">16</td><td>访客申请</td><td>去掉「被访人手机号」「被访人」两个填写项</td><td>小程序申请页</td><td class="pri">B</td></tr>
+    <tr><td class="c">17</td><td>访客申请</td><td>提交成功后提示：二维码仅在申请的时段内有效，超出时段无法进出门</td><td>小程序提交结果页</td><td class="pri">B</td></tr>
+    <tr><td class="c">18</td><td>安全须知</td><td>「进入厂区作业前请逐条确认；违反者按本单位安全管理规定处理」提示语支持后台修改</td><td>安全须知页、后台编辑</td><td class="pri">B</td></tr>
+    <tr><td class="c">19</td><td>访客申请</td><td>「我的预约」不再提示需要访客身份，所有账号默认具备访客身份</td><td>小程序我的预约</td><td class="pri pri-a">A</td></tr>
+    <tr><td class="c">20</td><td>通行记录</td><td>通行记录详情中去除「人员编号」「工号」「状态」三项</td><td>管理端通行记录</td><td class="pri">C</td></tr>
+  </tbody>
+</table>
+
+<h2 class="page-break">三、分模块整改说明</h2>
+
+<h3>3.1 基础资料</h3>
+
+<div class="item">
+  <div class="item-title">第 1 项　员工新增取消「工号」</div>
+  <p class="row"><span class="label">现状：</span>新增/编辑员工时必须填写工号，列表与导出中也显示该列，与实际管理方式不符。</p>
+  <p class="row"><span class="label">整改要求：</span>新增、编辑员工时不再出现工号输入项；员工列表、员工详情、导出文件中不再展示工号；现有数据保留在库中不做清洗，仅界面不体现。</p>
+  <p class="row"><span class="label">影响范围：</span>员工新增/编辑弹窗、员工列表、员工导出。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 7 项　员工管理增加删除</div>
+  <p class="row"><span class="label">现状：</span>员工只能停用不能删除，历史录入的错误数据无法清理。</p>
+  <p class="row"><span class="label">整改要求：</span>员工列表增加「删除」操作，二次确认后直接物理删除该员工档案，并同步清理其名下的人脸、车牌、授权与门禁名单；删除动作记入审计日志（操作人、时间、被删人员）。</p>
+  <p class="row"><span class="label">影响范围：</span>员工管理、人脸/车牌下发、通行授权。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 3 项　部门管理字段精简</div>
+  <p class="row"><span class="label">现状：</span>部门管理需填写部门编码、部门名称、上级部门、排序等字段，现场实际只用「部门分类」这一个概念。</p>
+  <p class="row"><span class="label">整改要求：</span>去掉「部门编码」「上级部门」「排序」三项；「部门名称」改称「部门分类」；新增/编辑部门只需填写部门分类名称，列表同步精简为该列。</p>
+  <p class="row"><span class="label">影响范围：</span>部门管理、员工归属部门的选取、审批按部门路由（第 2 项）。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 6 项　新增科室「处党委成员」</div>
+  <p class="row"><span class="label">现状：</span>处领导不隶属具体业务部门，现有部门结构无法安放。</p>
+  <p class="row"><span class="label">整改要求：</span>新增科室「处党委成员」，用于录入处领导人员；该科室人员可正常参与审批（作为分管处领导）。</p>
+  <p class="row"><span class="label">影响范围：</span>部门、员工录入、审批人选择。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 8 项　门点管理取消编码</div>
+  <p class="row"><span class="label">现状：</span>门点列表显示门点编码，现场不关注该字段。</p>
+  <p class="row"><span class="label">整改要求：</span>门点管理列表中不再显示门点编码；新增门点时也不再要求填写（系统内部编号保留，不影响设备对接）。</p>
+  <p class="row"><span class="label">影响范围：</span>门点管理、门点下拉选择。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 10 项　审批相关文案调整</div>
+  <p class="row"><span class="label">整改要求：</span>界面中「审批节点」统一改为「审批科室」；「审批人」统一改为「分管处领导」。涉及审批配置、审批详情、待办与消息提示中的同类表述。</p>
+  <p class="row"><span class="label">影响范围：</span>仅文案，不改变流转逻辑。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 12 项　微信身份页面字段更名</div>
+  <p class="row"><span class="label">整改要求：</span>「已授予角色」改为「科室」；「员工档案」改为「科室负责人」；「openid」改为「微信ID」。仅调整列名与提示语，绑定关系与权限逻辑不变。</p>
+  <p class="row"><span class="label">影响范围：</span>微信身份页列表与说明文字。</p>
+</div>
+
+<h3>3.2 审批管理</h3>
+
+<div class="item">
+  <div class="item-title">第 2 项　审批配置按部门管理，按来访去向路由</div>
+  <p class="row"><span class="label">现状：</span>审批配置为全单位一套流程，无法体现「到行政科办事走行政科审批」这类按去向区分的口径。</p>
+  <p class="row"><span class="label">整改要求：</span>① 审批配置与部门绑定：每个部门可维护一套（或多级）审批配置，包含审批科室、审批顺序与抄送对象；② 访客提交申请时选择「来访部门（去向）」，系统据此匹配该部门的审批配置发起审批；③ 未配置审批的部门给出明确提示，缺省走单位统一配置；④ 审批流程随部门配置变更对**新提交**的申请生效，已在途申请按原流程走完。</p>
+  <p class="row"><span class="label">影响范围：</span>审批配置页、访客申请页、审批流转、待办与消息。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 5 项　审批节点支持「人员审核 / 角色审核 / 抄送」</div>
+  <p class="row"><span class="label">现状：</span>审批节点只能按角色分配任务，无法直接指定某位领导审核，也没有单独的抄送节点。</p>
+  <p class="row"><span class="label">整改要求：</span>每个审批节点可选择三种处理方式：<br />
+    ① <span class="label">人员审核</span>——直接指定具体人员（可多人，任一人处理即通过）；<br />
+    ② <span class="label">角色审核</span>——按现有角色分配（保持现网用法）；<br />
+    ③ <span class="label">抄送</span>——只推送知会消息，不阻塞流程。<br />
+    节点顺序、任一人通过即进入下一节点的规则保持不变。</p>
+  <p class="row"><span class="label">影响范围：</span>审批配置、待办列表、消息通知。</p>
+</div>
+
+<h3>3.3 访客申请（小程序）</h3>
+
+<div class="item">
+  <div class="item-title">第 4 项　申请时间精确到时分</div>
+  <p class="row"><span class="label">现状：</span>申请只能选「全天/上午/下午」，无法约定具体到访时间，授权时段也随之粗放。</p>
+  <p class="row"><span class="label">整改要求：</span>来访时间改为「开始时间—结束时间」，精确到「时:分」；该时段即通行授权时段，二维码与刷脸/刷证仅在时段内有效。</p>
+  <p class="row"><span class="label">影响范围：</span>小程序申请页、审批详情、通行授权、二维码有效期。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 15 项　「公司」改为「单位/个人」、去掉职务</div>
+  <p class="row"><span class="label">整改要求：</span>① 字段名「公司」改为「单位/个人」；② 该字段改为非必填，访客可只填个人姓名来所办事；③ 去掉「职务」填写项，列表与详情同步不再展示职务。</p>
+  <p class="row"><span class="label">影响范围：</span>小程序申请页、审批详情、来访登记、导出。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 16 项　去掉「被访人」「被访人手机号」</div>
+  <p class="row"><span class="label">现状：</span>申请页仍需填写被访人与被访人手机号，实际由保安与审批科室确认，访客多不清楚。</p>
+  <p class="row"><span class="label">整改要求：</span>申请页删除这两个填写项；历史预约数据保留，审批详情中如已有被访人信息仍可查看。</p>
+  <p class="row"><span class="label">影响范围：</span>小程序申请页。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 17 项　提交后提示二维码有效期</div>
+  <p class="row"><span class="label">整改要求：</span>申请提交成功后弹出提示，明确告知：<b>二维码需待审批通过后生效，且仅在本人申请的时段内有效，超出时段无法进出门</b>。提示语在申请结果页同时保留，便于访客随时查看。</p>
+  <p class="row"><span class="label">影响范围：</span>小程序提交结果页。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 19 项　默认具备访客身份</div>
+  <p class="row"><span class="label">现状：</span>点击「我的预约」提示需要访客身份，需要另行授予，实际使用中形成阻碍。</p>
+  <p class="row"><span class="label">整改要求：</span>所有登录账号默认具备访客身份，进入「我的预约」不再做身份校验；保留原有「访客/员工」身份区分，仅取消该处的前置授予限制。</p>
+  <p class="row"><span class="label">影响范围：</span>小程序我的预约、身份校验逻辑。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 13 项　小程序风格与后台统一</div>
+  <p class="row"><span class="label">整改要求：</span>小程序整体视觉（主色、按钮、卡片、标题栏）调整为与管理后台一致的红色主题，页面结构与操作路径不变。</p>
+  <p class="row"><span class="label">影响范围：</span>小程序全部页面样式。</p>
+</div>
+
+<h3>3.4 记录、导出与界面</h3>
+
+<div class="item">
+  <div class="item-title">第 9 项　导出统一为 Excel</div>
+  <p class="row"><span class="label">整改要求：</span>系统内所有导出（来访登记、预约、通行记录、车辆记录、员工、黑名单、审计等）统一输出 .xlsx；列名、单位与页面保持一致，中文不乱码。</p>
+  <p class="row"><span class="label">影响范围：</span>全部导出按钮与文件生成逻辑。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 14 项　取消「保安工作台」</div>
+  <p class="row"><span class="label">整改要求：</span>登录后不再进入保安工作台，直接进入业务首页；菜单中移除该入口，其现有功能（现场登记、放行、复核）合并到对应业务菜单。</p>
+  <p class="row"><span class="label">影响范围：</span>登录跳转、菜单结构、保安角色首页。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 18 项　安全须知底部提示可编辑</div>
+  <p class="row"><span class="label">整改要求：</span>安全须知页底部提示语「进入厂区作业前请逐条确认；违反者按本单位安全管理规定处理」改为后台可编辑项，与须知条目一同保存、即时生效。</p>
+  <p class="row"><span class="label">影响范围：</span>安全须知编辑页、小程序与登录页展示。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 20 项　通行记录详情精简</div>
+  <p class="row"><span class="label">整改要求：</span>通行记录详情中去掉「人员编号」「工号」「状态」三项，保留姓名、单位/个人、通行时间、门点、方向、抓拍照片等关键信息。</p>
+  <p class="row"><span class="label">影响范围：</span>管理端通行记录详情。</p>
+</div>
+
+<div class="item">
+  <div class="item-title">第 11 项　角色二维码按组织架构分配</div>
+  <p class="row"><span class="label">整改要求：</span>角色二维码按组织架构分组展示并分配；不体现「粮食监管组」，仅展示横向排列的那一批科室。</p>
+  <p class="row"><span class="label">影响范围：</span>角色二维码页。</p>
+  <p class="row"><span class="label">说明：</span>该项原文表述较简，具体展示范围以第五章确认结果为准。</p>
+</div>
+
+<h2>四、实施安排建议</h2>
+<p>按「先易后难、先字段后流程」的原则分三批推进，具体排期以开发评估为准：</p>
+<table>
+  <thead>
+    <tr><th style="width: 14%">批次</th><th style="width: 52%">范围</th><th style="width: 20%">涉及需求</th><th style="width: 14%">风险</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td class="c">第一批</td>
+      <td>字段与文案调整：员工去工号、员工删除、部门字段精简、门点去编码、审批文案、微信身份列名、通行记录详情精简</td>
+      <td>1、3、7、8、10、12、20</td>
+      <td class="c">低</td>
+    </tr>
+    <tr>
+      <td class="c">第二批</td>
+      <td>审批能力改造：按部门配置审批、按去向路由、人员/角色/抄送三类节点；新增「处党委成员」科室</td>
+      <td>2、5、6</td>
+      <td class="c">中</td>
+    </tr>
+    <tr>
+      <td class="c">第三批</td>
+      <td>小程序与展示：时间精确到时分、单位/个人非必填、去职务与被访人、提交提示、默认访客身份、红色主题、导出统一 Excel、取消保安工作台、安全须知提示可编辑、角色二维码</td>
+      <td>4、9、11、13、14、15、16、17、18、19</td>
+      <td class="c">中</td>
+    </tr>
+  </tbody>
+</table>
+<p class="no-indent">说明：第二批涉及流程与权限，上线前需在测试环境完成一次完整走单（提交—审批—授权—通行）后再发布；其余批次可随时灰度。</p>
+
+<h2>五、需甲方确认事项</h2>
+<ol>
+  <li><b>部门层级：</b>去掉「上级部门」后，部门是否变为一级平铺结构？后续如果需要层级，是否允许保留但不在界面显示？</li>
+  <li><b>领导录入：</b>「处党委成员」科室的领导，是否需要同时具备审批权限（作为分管处领导审批）？是否需要登录小程序？</li>
+  <li><b>审批路由规则：</b>按部门审批时，匹配依据是访客选择的「来访部门（去向）」还是「来访事由」？一单涉及多个部门时，是串行依次审批还是可并行？</li>
+  <li><b>角色二维码范围：</b>原文「粮食监管组不要体现，只要横着的、那一批」，请确认具体指哪些科室需要展示、哪些不展示（可提供截图标注）。</li>
+  <li><b>导出范围：</b>是否所有列表都要 Excel？原有 PDF/打印是否保留？Excel 是否需要固定表头格式（如加盖单位名称、导出时间）？</li>
+  <li><b>取消保安工作台后：</b>保安人员登录后进入哪个页面？现场登记、放行、复核入口放在哪里更合适？</li>
+  <li><b>时间精度：</b>时间改为时分后，是否限制单次申请的最短/最长时长（例如不得跨天、最长 8 小时）？</li>
+  <li><b>员工硬删除：</b>确认删除后不可恢复，是否需要增加「删除前导出备份」或仅管理员可见该操作？</li>
+</ol>
+
+<h2>六、附录：现场原始记录</h2>
+<div class="appendix">
+<ol>
+  <li>新增的时候去掉工号的功能。不要填写显示。</li>
+  <li>审批的时候要根据目的不同提交给不同的部门进行审批，比如访客是到行政科办事，那就走行政科的审批。所以审批配置，我们是需要跟着部门管理走的，每个部门都能配置一个审批配置，然后根据去的地方不同走不同配置。</li>
+  <li>新增部门的时候部门编码也是没用的，部门名称改成部门分类，上级部分也去掉，不需要了，排序也不需要了。</li>
+  <li>访客申请的时间还是要精确到小时分钟，现在一整天还是很笼统。</li>
+  <li>审批流程现在配置是按照角色进行分配的，现在我们的配置想要能通过人员审核和角色审核或者抄送的功能。</li>
+  <li>新增一个领导的科室：处党委成员　这个是为了给领导录入进去的，因为领导是不属于任何部门的。</li>
+  <li>现在员工管理是不能删除的，是需要删除功能的。直接硬删就行了。</li>
+  <li>门点管理的编码也去掉，不要显示。</li>
+  <li>导出全部改成 excel。</li>
+  <li>审批节点改成审批科室。审批人改成分管处领导。</li>
+  <li>角色二维码按照组织架构进行分配。粮食监管组不要体现，只要横着的、那一批。</li>
+  <li>微信身份：已授予角色改成科室，员工档案改成科室负责人，openid 改成中文「微信ID」。</li>
+  <li>小程序的页面风格和管理页面保持一致，改成红红的那个。</li>
+  <li>保安工作台可以取消掉了。</li>
+  <li>小程序公司不是必填，可以是个人，公司这两个字改成单位/个人，职务不需要填，去掉。</li>
+  <li>小程序被访人手机号和被访人可以去掉了，不需要填。</li>
+  <li>提交申请之后需要提示审批通过之后二维码有效时间是自己申请的时间范围，超出时间范围之后是没办法进出门的。</li>
+  <li>安全须知右下角「进入厂区作业前请逐条确认；违反者按本单位安全管理规定处理」这里也要能修改。</li>
+  <li>点击我的预约，提示我需要访客身份，访客身份不需要额外授予吧，应该每个人都有访客身份。</li>
+  <li>通行记录的详情中去掉人员编号、工号、状态。</li>
+</ol>
+</div>
+
+</body>
+</html>

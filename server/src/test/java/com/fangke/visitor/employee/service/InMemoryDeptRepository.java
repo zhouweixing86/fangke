@@ -28,6 +28,16 @@ public class InMemoryDeptRepository implements DeptRepository {
     }
 
     @Override
+    public String nextCode() {
+        String code = "D" + String.format("%04d", seq);
+        while (existsCode(code, null)) {
+            seq++;
+            code = "D" + String.format("%04d", seq);
+        }
+        return code;
+    }
+
+    @Override
     public List<Dept> findAll() {
         List<Dept> list = new ArrayList<>();
         for (Object[] row : store.values()) {

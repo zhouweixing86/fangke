@@ -8,12 +8,12 @@
       <view v-else-if="!items.length" class="hint">内容加载失败，请下拉重试</view>
 
       <view v-for="(item, index) in items" :key="item.id || index" class="rule">
-        <view class="no">{{ item.sortNo || index + 1 }}</view>
+        <view v-if="item.noLabel !== ''" class="no">{{ item.noLabel || item.sortNo || index + 1 }}</view>
         <text class="text">{{ item.title }}</text>
       </view>
     </view>
 
-    <view class="foot">进入厂区作业前请逐条确认，违反者按本单位安全管理规定处理。</view>
+    <view class="foot">{{ data?.footer || DEFAULT_FOOTER }}</view>
   </view>
 </template>
 
@@ -28,7 +28,10 @@ interface RuleItem {
   title: string
 }
 
-const data = ref<{ title: string; updatedAt: string } | null>(null)
+/** 与后端 SafetyRules.FOOTER 保持一致；后台配置过就用配置值 */
+const DEFAULT_FOOTER = '进入厂区作业前请逐条确认，违反者按本单位安全管理规定处理。'
+
+const data = ref<{ title: string; footer: string; updatedAt: string } | null>(null)
 const items = ref<RuleItem[]>([])
 const loading = ref(false)
 
@@ -36,7 +39,7 @@ async function load() {
   loading.value = true
   try {
     const result = await safetyRules()
-    data.value = { title: result.title, updatedAt: result.updatedAt }
+    data.value = { title: result.title, footer: result.footer || '', updatedAt: result.updatedAt }
     items.value = result.items || []
   } catch {
     // 首次失败给空列表，页面提示下拉重试
@@ -65,6 +68,7 @@ onPullDownRefresh(async () => {
   padding: 30rpx 26rpx;
 }
 .title {
+  white-space: pre-wrap;
   font-size: 34rpx;
   font-weight: 600;
   color: #1a1a1a;
@@ -93,7 +97,7 @@ onPullDownRefresh(async () => {
   margin-right: 16rpx;
   border-radius: 20rpx;
   background: #eaf3fe;
-  color: #1565e8;
+  color: #b3261e;
   font-size: 24rpx;
   line-height: 40rpx;
   text-align: center;
@@ -103,6 +107,9 @@ onPullDownRefresh(async () => {
   font-size: 28rpx;
   line-height: 1.7;
   color: #303133;
+  /* 支持后台手动换行 */
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .foot {
   margin-top: 24rpx;

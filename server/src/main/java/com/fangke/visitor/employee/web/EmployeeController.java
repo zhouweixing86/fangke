@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -52,9 +53,15 @@ public class EmployeeController {
     public ApiResponse<PageResult<EmployeeView>> list(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) Long deptId,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(service.list(keyword, status, page, size));
+            @RequestParam(defaultValue = "20") int size,
+            /** active＝在职名单（默认）；deleted＝删除历史 */
+            @RequestParam(required = false) String view) {
+        if ("deleted".equalsIgnoreCase(view)) {
+            return ApiResponse.ok(service.listDeleted(keyword, deptId, page, size));
+        }
+        return ApiResponse.ok(service.list(keyword, status, deptId, page, size));
     }
 
     @GetMapping("/{id}")
@@ -91,6 +98,25 @@ public class EmployeeController {
         } catch (Exception e) {
             // 设备不可达时仍然完成停用，由每天的对账兜底
         }
+        return ApiResponse.ok();
+    }
+
+    /**
+     * 物理删除（整改第 7 项）：先撤销授权、从设备删名单，再删档案。
+     *
+     * <p>与 {@link #stop} 的区别：停用只是状态变更、档案还在；这里是真删，不可恢复。
+     */
+    @DeleteMapping("/{id}/permanent")
+    @AuditLog(module = "EMPLOYEE", action = "DELETE")
+    public ApiResponse<Void> purge(@PathVariable Long id, HttpServletRequest http) {
+        var employee = service.get(id);
+        try {
+            dispatchService.revoke(employee, uid(http));
+        } catch (Exception e) {
+            // 设备不可达时仍然完成删除，由每天的对账兜底
+            log.warn("删除员工前撤销授权失败 id={}：{}", id, e.getMessage());
+        }
+        service.purge(id, uid(http));
         return ApiResponse.ok();
     }
 
@@ -170,9 +196,121 @@ public class EmployeeController {
         return ApiResponse.ok(face);
     }
 
+    /**
+     * 批量删除（2026-12-04）：改为**可恢复**的删除 —— 撤授权、从设备删名单、打 deleted_at 标记，
+     * 档案与照片保留，之后可在「删除历史」里恢复或彻底删除。
+     */
+    @PostMapping("/batch-delete")
+    @AuditLog(module = "EMPLOYEE", action = "BATCH_DELETE")
+    public ApiResponse<Map<String, Object>> batchDelete(@RequestBody BatchRequest body,
+                                                        HttpServletRequest http) {
+        Long operator = uid(http);
+        return ApiResponse.ok(batchOperation(body, id -> {
+            var employee = service.get(id);
+            try {
+                dispatchService.revoke(employee, operator);
+            } catch (Exception e) {
+                // 设备不可达时仍然完成删除，由每天的对账兜底
+                log.warn("批量删除前撤销授权失败 id={}：{}", id, e.getMessage());
+            }
+            service.softDelete(id, operator);
+        }));
+    }
+
+    /** 批量恢复在职：部门和岗位可重新选择（非必填，不传则沿用原值）。 */
+    @PostMapping("/batch-restore")
+    @AuditLog(module = "EMPLOYEE", action = "BATCH_RESTORE")
+    public ApiResponse<Map<String, Object>> batchRestore(@RequestBody BatchRestoreRequest body,
+                                                         HttpServletRequest http) {
+        Long operator = uid(http);
+        Long deptId = body == null ? null : body.deptId();
+        String title = body == null ? null : body.title();
+        return ApiResponse.ok(batchOperation(new BatchRequest(body == null ? null : body.ids()),
+                id -> {
+                    var restored = service.restore(id, deptId, title, operator);
+                    // 恢复了就要能重新通行：补授权并推名单
+                    dispatchService.syncQuietly(restored);
+                }));
+    }
+
+    /** 批量彻底删除（仅删除历史可用）：真删档案、照片与引用，不可恢复。 */
+    @PostMapping("/batch-purge")
+    @AuditLog(module = "EMPLOYEE", action = "BATCH_PURGE")
+    public ApiResponse<Map<String, Object>> batchPurge(@RequestBody BatchRequest body,
+                                                       HttpServletRequest http) {
+        Long operator = uid(http);
+        return ApiResponse.ok(batchOperation(body, id -> service.purge(id, operator)));
+    }
+
+    private Map<String, Object> batchOperation(BatchRequest body, java.util.function.Consumer<Long> action) {
+        List<Long> ids = body == null || body.ids() == null ? List.of() : body.ids();
+        int ok = 0;
+        List<String> errors = new java.util.ArrayList<>();
+        for (Long id : ids) {
+            try {
+                action.accept(id);
+                ok++;
+            } catch (Exception e) {
+                errors.add("id=" + id + "：" + e.getMessage());
+            }
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("deleted", ok);
+        result.put("failed", errors.size());
+        result.put("errors", errors);
+        return result;
+    }
+
+    public record BatchRequest(List<Long> ids) {
+    }
+
+    /** 批量恢复请求：可选的新部门与岗位。 */
+    public record BatchRestoreRequest(List<Long> ids, Long deptId, String title) {
+    }
+
+    /** 导出员工名单（含人脸照片；手机号/身份证号按甲方要求明文，仅管理员可用，写审计）。 */
+    @GetMapping("/export")
+    @AuditLog(module = "EMPLOYEE", action = "EXPORT")
+    public void export(jakarta.servlet.http.HttpServletResponse response, HttpServletRequest http,
+                       /** 勾选导出：ids 为空则导出全部 */
+                       @RequestParam(required = false) String ids) throws IOException {
+        com.fangke.visitor.security.RoleGuard.requireAdmin(http);
+        List<Long> idList = ids == null || ids.isBlank() ? List.of()
+                : java.util.Arrays.stream(ids.split(","))
+                        .map(String::trim).filter(s -> !s.isEmpty())
+                        .map(Long::valueOf).toList();
+        service.exportWithPhotos(response, uid(http), idList);
+    }
+
+    /** 照片历史（整改：管理端要能看到已上传的照片本身，不只是元信息）。 */
     @GetMapping("/{id}/face/history")
-    public ApiResponse<List<EmployeeFace>> faceHistory(@PathVariable Long id) {
-        return ApiResponse.ok(service.faceHistory(id));
+    public ApiResponse<List<Map<String, Object>>> faceHistory(@PathVariable Long id) {        List<Map<String, Object>> list = service.faceHistory(id).stream().map(face -> {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", face.id());
+            item.put("employeeId", face.employeeId());
+            item.put("width", face.width());
+            item.put("height", face.height());
+            item.put("sizeBytes", face.sizeBytes());
+            item.put("current", face.current());
+            item.put("createdAt", face.createdAt());
+            item.put("url", previewUrl(face.ossKey()));
+            item.put("stdUrl", previewUrl(face.ossKeyStd()));
+            return item;
+        }).toList();
+        return ApiResponse.ok(list);
+    }
+
+    /** 私有桶必须走预签名；存储没配好时返回空串，前端显示占位而不是裂图。 */
+    private String previewUrl(String key) {
+        if (key == null || key.isBlank() || !storage.configured()) {
+            return "";
+        }
+        try {
+            return storage.presignGet(key, java.time.Duration.ofMinutes(30));
+        } catch (Exception e) {
+            log.warn("员工照片预签名失败 key={}：{}", key, e.getMessage());
+            return "";
+        }
     }
 
     /** 直传预签名（前端 PUT 到 MinIO，不经应用服务器）。 */

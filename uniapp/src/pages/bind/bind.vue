@@ -3,7 +3,7 @@
     <view class="card">
       <view class="title">绑定身份</view>
       <view v-if="roleName" class="role">
-        即将获得角色：<text class="role-name">{{ roleName }}</text>
+        即将绑定：<text class="role-name">{{ mode === 'dept' ? roleName + '（部门审批身份）' : roleName }}</text>
       </view>
       <view v-else class="role muted">正在识别二维码…</view>
 
@@ -19,7 +19,11 @@
           <input v-model="form.phone" class="input" type="number" maxlength="11" placeholder="请填写手机号" />
         </view>
         <button class="btn" :loading="submitting" @click="submit">提交</button>
-        <view class="hint">手机号会与员工档案自动匹配；同一微信可扫多个角色码，身份会累加。</view>
+        <view class="hint">
+          {{ mode === 'dept'
+            ? '同一微信可扫多个部门的二维码，审批时按申请单所属部门自动确定身份；姓名会显示在审批单上。'
+            : '手机号会与员工档案自动匹配；同一微信可扫多个角色码，身份会累加。' }}
+        </view>
       </template>
 
       <template v-if="done">
@@ -34,7 +38,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { bindPreview, bindRole } from '@/api'
+import { bindPreview, bindRole, bindDeptPreview, bindDept } from '@/api'
 import { applyWxLogin, withFreshWxCode, cacheWxCode } from '@/store/auth'
 import { showToast } from '@/utils/ui'
 
@@ -44,10 +48,14 @@ const error = ref('')
 const submitting = ref(false)
 const done = ref(false)
 const bindRoles = ref<string[]>([])
+/** role＝角色二维码（旧）；dept＝部门二维码（整改第 11 项，新） */
+const mode = ref<'role' | 'dept'>('role')
 
 const form = reactive({ name: '', phone: '' })
 
-const roleText = computed(() => bindRoles.value.join('、') || roleName.value)
+const roleText = computed(() =>
+  mode.value === 'dept' ? roleName.value + '（部门审批身份）' : bindRoles.value.join('、') || roleName.value
+)
 
 /** 支持三种进入方式：普通链接二维码（q=完整URL）、小程序码（scene）、直接带 t */
 function pickToken(options: Record<string, string>): string {
@@ -70,6 +78,21 @@ async function submit() {
   if (!/^1\d{10}$/.test(form.phone.trim())) return showToast('请填写正确的手机号')
   submitting.value = true
   try {
+    if (mode.value === 'dept') {
+      const bound = await withFreshWxCode((c) =>
+        bindDept({
+          token: token.value,
+          wxCode: c,
+          name: form.name.trim(),
+          phone: form.phone.trim()
+        })
+      )
+      applyWxLogin(bound.result.login)
+      cacheWxCode(bound.code, !!bound.result.login?.mock)
+      bindRoles.value = []
+      done.value = true
+      return
+    }
     const bound = await withFreshWxCode((c) =>
       bindRole({
         token: token.value,
@@ -95,8 +118,17 @@ function goHome() {
 onLoad(async (options: Record<string, string>) => {
   token.value = pickToken(options || {})
   if (!token.value) {
-    error.value = '二维码缺少绑定参数，请重新扫描管理端「角色二维码」页面上的码'
+    error.value = '二维码缺少绑定参数，请重新扫描管理端「部门二维码」页面上的码'
     return
+  }
+  // 先按部门二维码识别（整改第 11 项），不是部门码再回退到旧的角色二维码
+  try {
+    const dept = await bindDeptPreview(token.value)
+    mode.value = 'dept'
+    roleName.value = dept.deptName
+    return
+  } catch {
+    // 不是部门码，继续按角色码试
   }
   try {
     const preview = await bindPreview(token.value)
@@ -133,7 +165,7 @@ onLoad(async (options: Record<string, string>) => {
 }
 
 .role-name {
-  color: #1989fa;
+  color: #b3261e;
   font-weight: 600;
 }
 
@@ -170,7 +202,7 @@ onLoad(async (options: Record<string, string>) => {
   height: 92rpx;
   line-height: 92rpx;
   border-radius: 46rpx;
-  background: #1989fa;
+  background: #b3261e;
   color: #ffffff;
   font-size: 32rpx;
 }

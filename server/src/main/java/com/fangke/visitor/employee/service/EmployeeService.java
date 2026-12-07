@@ -70,16 +70,18 @@ public class EmployeeService {
 
     @Transactional
     public Employee create(EmployeeRequest request, Long operatorId) {
-        String empNo = EmployeeValidator.validateEmpNo(request.empNo());
+        // 工号不再由界面填写（整改第 1 项）：留空时直接用人员编号顶替，库中唯一约束不变
+        String inputEmpNo = request.empNo() == null || request.empNo().isBlank()
+                ? null : EmployeeValidator.validateEmpNo(request.empNo());
         EmployeeValidator.requireText(request.name(), "姓名");
-        if (repository.existsEmpNo(empNo, null)) {
-            throw new BusinessException(ErrorCode.PARAM_INVALID, "工号已存在：" + empNo);
+        if (inputEmpNo != null && repository.existsEmpNo(inputEmpNo, null)) {
+            throw new BusinessException(ErrorCode.PARAM_INVALID, "工号已存在：" + inputEmpNo);
         }
 
         Employee employee = new Employee();
-        employee.setEmpNo(empNo);
-        // 人员编号全局递增（与工号里的数字无关），避免不同工号算出同一个编号撞唯一键
+        // 人员编号全局递增（与工号无关），避免不同工号算出同一个编号撞唯一键
         employee.setPersonNo(String.format("E%06d", repository.nextPersonSeq()));
+        employee.setEmpNo(inputEmpNo != null ? inputEmpNo : employee.getPersonNo());
         employee.setName(request.name().trim());
         requireDept(request.deptId());
         employee.setDeptId(request.deptId());
@@ -104,10 +106,13 @@ public class EmployeeService {
                     throw e;
                 }
                 employee.setPersonNo(String.format("E%06d", repository.nextPersonSeq()));
+                if (inputEmpNo == null) {
+                    employee.setEmpNo(employee.getPersonNo());
+                }
             }
         }
         employee.setId(id);
-        log.info("新增员工 empNo={} personNo={} operator={}", empNo, employee.getPersonNo(), operatorId);
+        log.info("新增员工 personNo={} operator={}", employee.getPersonNo(), operatorId);
         return employee;
     }
 
@@ -159,16 +164,96 @@ public class EmployeeService {
         return employee;
     }
 
+    /**
+     * 物理删除（整改第 7 项）：删除后不可恢复，甲方确认不保留删除前备份。
+     *
+     * <p>授权与设备名单必须先由调用方撤销（{@link com.fangke.visitor.employee.web.EmployeeController}），
+     * 这里只清档案、照片（含对象存储文件）与指向该员工的引用。
+     */
+    @Transactional
+    public void purge(Long id, Long operatorId) {
+        Employee employee = getIncludingDeleted(id);
+        for (EmployeeFace face : faceRepository.listByEmployee(id)) {
+            if (face.ossKey() != null) {
+                storage.deleteObject(face.ossKey());
+            }
+            if (face.ossKeyStd() != null) {
+                storage.deleteObject(face.ossKeyStd());
+            }
+        }
+        repository.hardDelete(id);
+        log.info("物理删除员工 id={} name={} operator={}", id, employee.getName(), operatorId);
+    }
+
     public Employee get(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "员工不存在：" + id));
     }
 
     public PageResult<EmployeeView> list(String keyword, Integer status, int page, int size) {
+        return list(keyword, status, null, page, size);
+    }
+
+    /** 删除历史列表（已软删除的员工）。 */
+    public PageResult<EmployeeView> listDeleted(String keyword, Long deptId, int page, int size) {
+        int safePage = Math.max(page, 1);
+        int safeSize = Math.min(Math.max(size, 1), 200);
+        List<Employee> rows = repository.searchDeleted(keyword, deptId,
+                (safePage - 1) * safeSize, safeSize);
+        long total = repository.countDeleted(keyword, deptId);
+        return PageResult.of(total, safePage, safeSize, rows.stream().map(EmployeeView::of).toList());
+    }
+
+    /**
+     * 软删除：只打 deleted_at 标记，档案与照片保留，可在「删除历史」里恢复。
+     *
+     * <p>与 {@link #purge} 的区别：这是可撤销的删除；彻底删除才会真删。
+     */
+    @Transactional
+    public Employee softDelete(Long id, Long operatorId) {
+        Employee employee = get(id);
+        if (!repository.softDelete(id)) {
+            throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED, "该员工已删除");
+        }
+        employee.setDeletedAt(java.time.LocalDateTime.now());
+        employee.setStatus(Employee.STATUS_DISABLED);
+        log.info("删除员工（可恢复） id={} name={} operator={}", id, employee.getName(), operatorId);
+        return employee;
+    }
+
+    /**
+     * 从删除历史恢复在职：部门和岗位可能已变，允许重新选择（非必填，不传则沿用原值）。
+     */
+    @Transactional
+    public Employee restore(Long id, Long deptId, String title, Long operatorId) {
+        Employee employee = getIncludingDeleted(id);
+        if (employee.getDeletedAt() == null) {
+            throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED, "该员工未被删除，无需恢复");
+        }
+        if (deptId != null) {
+            requireDept(deptId);
+        }
+        if (!repository.restore(id, deptId, trimToNull(title))) {
+            throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED, "恢复失败，请刷新后重试");
+        }
+        Employee restored = get(id);
+        log.info("恢复在职 id={} name={} dept={} title={} operator={}",
+                id, restored.getName(), restored.getDeptId(), restored.getTitle(), operatorId);
+        return restored;
+    }
+
+    /** 按 id 查（包含已删除），删除历史的恢复/彻底删除用。 */
+    public Employee getIncludingDeleted(Long id) {
+        return repository.findByIdIncludingDeleted(id)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "员工不存在：" + id));
+    }
+
+    /** 有部门筛选时按部门过滤（管理端员工管理页面）。 */
+    public PageResult<EmployeeView> list(String keyword, Integer status, Long deptId, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 100);
-        List<Employee> rows = repository.search(keyword, status, (safePage - 1) * safeSize, safeSize);
-        long total = repository.count(keyword, status);
+        List<Employee> rows = repository.search(keyword, status, deptId, (safePage - 1) * safeSize, safeSize);
+        long total = repository.count(keyword, status, deptId);
         return PageResult.of(total, safePage, safeSize, rows.stream().map(EmployeeView::of).toList());
     }
 
@@ -215,6 +300,137 @@ public class EmployeeService {
         return faceRepository.listByEmployee(id);
     }
 
+    /**
+     * 员工名单导出（含人脸照片、手机号与身份证号明文）。
+     *
+     * <p>按甲方要求导出不脱敏：手机号/身份证号从库里解密后写入明文，照片取「当前生效」的
+     * 下发件（压缩版）嵌进单元格。数据敏感，接口仅管理员可用并写审计。
+     */
+    public void exportWithPhotos(jakarta.servlet.http.HttpServletResponse response, Long operatorId)
+            throws java.io.IOException {
+        exportWithPhotos(response, operatorId, null);
+    }
+
+    /** 导出指定员工（勾选导出）；ids 为空则导出全部。 */
+    public void exportWithPhotos(jakarta.servlet.http.HttpServletResponse response, Long operatorId,
+                                 List<Long> ids) throws java.io.IOException {
+        List<Employee> employees = (ids == null || ids.isEmpty())
+                ? repository.search(null, null, 0, 10000)
+                : ids.stream().distinct()
+                        .map(repository::findByIdIncludingDeleted)
+                        .flatMap(java.util.Optional::stream).toList();
+        String fileName = "employee-" + LocalDate.now() + ".xlsx";
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook workbook =
+                     new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
+            org.apache.poi.ss.usermodel.Sheet sheet = workbook.createSheet("员工");
+            org.apache.poi.ss.usermodel.CellStyle headStyle = workbook.createCellStyle();
+            org.apache.poi.ss.usermodel.Font bold = workbook.createFont();
+            bold.setBold(true);
+            headStyle.setFont(bold);
+
+            String[] headers = {"姓名", "部门", "岗位", "手机号", "身份证号", "车牌号", "有效期", "状态", "照片"};
+            org.apache.poi.ss.usermodel.Row head = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                org.apache.poi.ss.usermodel.Cell cell = head.createCell(i);
+                cell.setCellValue(headers[i]);
+                cell.setCellStyle(headStyle);
+                sheet.setColumnWidth(i, i == 8 ? 16 * 256 : 18 * 256);
+            }
+
+            int rowIndex = 1;
+            int withPhoto = 0;
+            for (Employee e : employees) {
+                org.apache.poi.ss.usermodel.Row row = sheet.createRow(rowIndex);
+                row.setHeightInPoints(48);
+                row.createCell(0).setCellValue(e.getName());
+                row.createCell(1).setCellValue(e.getDeptName() == null ? "" : e.getDeptName());
+                row.createCell(2).setCellValue(e.getTitle() == null ? "" : e.getTitle());
+                row.createCell(3).setCellValue(plainOf(e.getPhoneEnc()));
+                row.createCell(4).setCellValue(plainOf(e.getIdCardEnc()));
+                row.createCell(5).setCellValue(e.getPlateNo() == null ? "" : e.getPlateNo());
+                row.createCell(6).setCellValue(validRangeOf(e));
+                row.createCell(7).setCellValue(statusTextOf(e.getStatus()));
+
+                if (insertPhoto(workbook, sheet, e.getId(), rowIndex)) {
+                    withPhoto++;
+                }
+                rowIndex++;
+            }
+
+            String encoded = java.net.URLEncoder.encode(fileName, java.nio.charset.StandardCharsets.UTF_8)
+                    .replace("+", "%20");
+            response.setContentType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            response.setHeader("Content-Disposition",
+                    "attachment; filename=\"" + fileName + "\"; filename*=UTF-8''" + encoded);
+            workbook.write(response.getOutputStream());
+            response.flushBuffer();
+            log.info("导出员工名单 employees={} 含照片={} operator={}", employees.size(), withPhoto, operatorId);
+        }
+    }
+
+    /** 把当前生效的人脸照片嵌进该行第 9 列；没有照片或存储不可用时返回 false。 */
+    private boolean insertPhoto(org.apache.poi.xssf.usermodel.XSSFWorkbook workbook,
+                                org.apache.poi.ss.usermodel.Sheet sheet, Long employeeId, int rowIndex) {
+        if (employeeId == null || !storage.configured()) {
+            return false;
+        }
+        var face = faceRepository.findCurrent(employeeId).orElse(null);
+        if (face == null) {
+            return false;
+        }
+        String key = face.ossKeyStd() != null && !face.ossKeyStd().isBlank()
+                ? face.ossKeyStd() : face.ossKey();
+        if (key == null || key.isBlank()) {
+            return false;
+        }
+        try {
+            byte[] image = storage.getObject(key);
+            int pictureIdx = workbook.addPicture(image, org.apache.poi.ss.usermodel.Workbook.PICTURE_TYPE_JPEG);
+            var drawing = sheet.createDrawingPatriarch();
+            var anchor = workbook.getCreationHelper().createClientAnchor();
+            anchor.setCol1(8);
+            anchor.setRow1(rowIndex);
+            anchor.setCol2(9);
+            anchor.setRow2(rowIndex + 1);
+            anchor.setAnchorType(
+                    org.apache.poi.ss.usermodel.ClientAnchor.AnchorType.MOVE_AND_RESIZE);
+            drawing.createPicture(anchor, pictureIdx);
+            return true;
+        } catch (Exception ex) {
+            log.warn("导出员工照片失败 employeeId={}：{}", employeeId, ex.getMessage());
+            return false;
+        }
+    }
+
+    private String plainOf(byte[] encrypted) {
+        if (encrypted == null || encrypted.length == 0) {
+            return "";
+        }
+        try {
+            return crypto.decrypt(encrypted);
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static String validRangeOf(Employee e) {
+        if (e.getValidFrom() == null && e.getValidTo() == null) {
+            return "";
+        }
+        return (e.getValidFrom() == null ? "" : DATE.format(e.getValidFrom()))
+                + "~" + (e.getValidTo() == null ? "" : DATE.format(e.getValidTo()));
+    }
+
+    private static String statusTextOf(int status) {
+        return switch (status) {
+            case Employee.STATUS_ACTIVE -> "在职";
+            case Employee.STATUS_PENDING_REVIEW -> "待复核";
+            case Employee.STATUS_DISABLED -> "停用";
+            default -> "未知";
+        };
+    }
+
     /** 前端直传预签名（docs/11 §5.2）。 */
     public Map<String, Object> presignUpload(Long employeeId, String fileName) {
         get(employeeId);
@@ -232,7 +448,7 @@ public class EmployeeService {
 
     /**
      * 模板列（第 1 行为表头）：
-     * 工号 | 姓名 | 部门编码 | 职务 | 手机号 | 身份证号 | 有效期起 | 有效期止 | 备注 | 车牌号
+     * 工号（可留空） | 姓名 | 部门分类（名称，兼容旧模板的部门编码） | 职务 | 手机号 | 身份证号 | 有效期起 | 有效期止 | 备注 | 车牌号
      */
     public ImportResult importExcel(InputStream in, Long operatorId) {
         List<ImportResult.RowError> errors = new ArrayList<>();
@@ -248,10 +464,14 @@ public class EmployeeService {
                 }
                 total++;
                 try {
-                    String deptCode = cell(row, 2, formatter);
-                    Long deptId = deptRepository.findIdByCode(deptCode);
-                    if (deptCode != null && !deptCode.isBlank() && deptId == null) {
-                        throw new BusinessException(ErrorCode.PARAM_INVALID, "部门编码不存在：" + deptCode);
+                    String deptText = cell(row, 2, formatter);
+                    Long deptId = deptRepository.findIdByCode(deptText);
+                    if (deptId == null) {
+                        // 第 3 列现在填「部门分类」名称；旧模板里填部门编码仍然兼容
+                        deptId = deptRepository.findIdByName(deptText);
+                    }
+                    if (deptText != null && !deptText.isBlank() && deptId == null) {
+                        throw new BusinessException(ErrorCode.PARAM_INVALID, "部门不存在：" + deptText);
                     }
                     create(new EmployeeRequest(
                             cell(row, 0, formatter),

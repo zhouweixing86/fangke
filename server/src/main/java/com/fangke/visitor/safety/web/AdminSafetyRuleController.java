@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,7 @@ public class AdminSafetyRuleController {
     public ApiResponse<Map<String, Object>> list() {
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("title", service.title());
+        view.put("footer", service.footer());
         view.put("updatedAt", service.updatedAt());
         view.put("items", service.list().stream().map(this::toView).toList());
         return ApiResponse.ok(view);
@@ -45,11 +47,30 @@ public class AdminSafetyRuleController {
     @PutMapping("/rules")
     public ApiResponse<Map<String, Object>> save(@RequestBody SaveRequest body, HttpServletRequest request) {
         RoleGuard.requireAdmin(request);
-        List<String> items = body == null || body.items() == null ? List.of() : body.items();
+        List<com.fangke.visitor.safety.repository.SafetyRuleRepository.Item> items = new ArrayList<>();
+        if (body != null && body.items() != null) {
+            for (Object raw : body.items()) {
+                if (raw == null) {
+                    continue;
+                }
+                // 兼容两种格式：纯字符串（老前端）/ {no, text}（新前端，编号可自定义）
+                if (raw instanceof String s) {
+                    items.add(new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, s));
+                } else if (raw instanceof Map<?, ?> map) {
+                    Object no = map.get("no");
+                    Object text = map.get("text");
+                    items.add(new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(
+                            no == null ? null : String.valueOf(no),
+                            text == null ? null : String.valueOf(text)));
+                }
+            }
+        }
         service.save(body == null ? null : body.title(), items, RoleGuard.currentUserId(request));
+        service.saveFooter(body == null ? null : body.footer(), RoleGuard.currentUserId(request));
         Map<String, Object> view = new LinkedHashMap<>();
         view.put("count", service.list().size());
         view.put("title", service.title());
+        view.put("footer", service.footer());
         view.put("updatedAt", service.updatedAt());
         return ApiResponse.ok(view);
     }
@@ -58,11 +79,12 @@ public class AdminSafetyRuleController {
         Map<String, Object> item = new LinkedHashMap<>();
         item.put("id", rule.id());
         item.put("no", rule.sortNo());
+        item.put("noLabel", rule.displayNo());
         item.put("title", rule.title());
         return item;
     }
 
-    /** 保存请求体：标题 + 按顺序排列的内容数组。 */
-    public record SaveRequest(String title, List<String> items) {
+    /** 保存请求体：标题 + 底部提示语 + 按顺序排列的内容数组（元素可以是字符串或 {no,text}）。 */
+    public record SaveRequest(String title, String footer, List<Object> items) {
     }
 }

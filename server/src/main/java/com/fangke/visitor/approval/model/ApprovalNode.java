@@ -1,5 +1,7 @@
 package com.fangke.visitor.approval.model;
 
+import java.util.List;
+
 /**
  * 审批节点（docs/10 §6 approval_node，V24）。
  *
@@ -15,10 +17,36 @@ package com.fangke.visitor.approval.model;
  */
 public record ApprovalNode(Long id, Long templateId, int seq, String nodeName,
                            int assigneeType, String assigneeRole, String approveMode,
-                           boolean allowEditGates) {
+                           boolean allowEditGates,
+                           /* 整改第 5 项：assigneeType=1 时的指定人员（sys_user id） */
+                           List<Long> userIds) {
 
     /** 处理人类型：角色（该角色任一账号可处理）。 */
     public static final int TYPE_ROLE = 2;
+    /** 处理人类型：指定人员（整改第 5 项），任一被指定账号通过即办结。 */
+    public static final int TYPE_PERSON = 1;
+    /** 处理人类型：部门领导——该部门二维码的绑定人都可处理（整改：只有部门领导/指定人员两种）。 */
+    public static final int TYPE_DEPT = 4;
+
+    /** 部门领导节点的任务角色占位符：不匹配任何真实角色，只靠「部门范围」可见。 */
+    public static final String DEPT_ROLE = "DEPT";
+
+    /** 兼容旧调用（只按角色配置）。 */
+    public ApprovalNode(Long id, Long templateId, int seq, String nodeName,
+                        int assigneeType, String assigneeRole, String approveMode,
+                        boolean allowEditGates) {
+        this(id, templateId, seq, nodeName, assigneeType, assigneeRole, approveMode,
+                allowEditGates, List.of());
+    }
+
+    public boolean personNode() {
+        return assigneeType == TYPE_PERSON;
+    }
+
+    /** 部门领导节点：由该部门二维码绑定人处理。 */
+    public boolean deptNode() {
+        return assigneeType == TYPE_DEPT;
+    }
 
     public static final String MODE_SINGLE = "SINGLE";
     public static final String MODE_ALL = "ALL";

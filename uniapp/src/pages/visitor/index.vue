@@ -27,16 +27,23 @@
           <text class="name">{{ item.visitorName }}</text>
           <text class="tag" :class="tagClass(item.status)">{{ item.statusText }}</text>
         </view>
-        <view class="line">{{ item.visitDate }} {{ item.periodText || '' }}</view>
+        <view class="line">
+          {{ item.visitDate }}
+          <text v-if="item.startTime">{{ item.startTime.slice(11, 16) }}—{{ item.endTime.slice(11, 16) }}</text>
+          <text v-else>{{ item.periodText || '' }}</text>
+        </view>
         <view class="line muted">{{ item.purpose || '事由未填' }}</view>
         <view class="line muted">
-          <text>被访人 {{ item.visitPhoneMask || '-' }}</text>
-          <text v-if="item.company"> · {{ item.company }}</text>
+          <text>{{ item.company || '个人' }}</text>
         </view>
         <view v-if="item.mateCount" class="line muted">随行 {{ item.mateCount }} 人</view>
         <view class="line muted">单号 {{ item.appointmentNo }}</view>
         <view v-if="canShowQr(item)" class="card-foot">
           <button class="qr-btn" @click.stop="open(item)">出示通行码</button>
+        </view>
+        <view v-if="canCancel(item)" class="card-foot">
+          <button class="cancel-btn" :loading="cancellingNo === item.appointmentNo"
+            @click.stop="cancel(item)">{{ cancellingNo === item.appointmentNo ? '取消中…' : '取消申请' }}</button>
         </view>
       </view>
     </template>
@@ -46,10 +53,11 @@
 <script setup lang="ts">
 import { onPullDownRefresh, onShareAppMessage, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
-import { myAppointments } from '@/api'
+import { cancelAppointment, myAppointments } from '@/api'
 import type { AppointmentView } from '@/api/types'
 import { auth } from '@/store/auth'
 import { ensureVisitorLogin } from '@/utils/visitor'
+import { confirm as confirmBox, accumulateSubscribe, isSubscribeAccepted, markSubscribeResult, showToast } from '@/utils/ui'
 
 const tabs = [
   { label: '全部', name: 'all' },
@@ -72,7 +80,8 @@ function refreshNeedSub() {
     return
   }
   const last = Number(uni.getStorageSync('wx_sub_result_at') || 0)
-  needSub.value = Date.now() - last > SUB_COOLDOWN_MS
+  // 已长期同意过的用户不再显示横幅，靠静默累积补额度
+  needSub.value = !isSubscribeAccepted(SUB_RESULT) && Date.now() - last > SUB_COOLDOWN_MS
 }
 
 /** 微信要求 requestSubscribeMessage 必须由用户点击触发，不能页面加载时自动调 */
@@ -80,6 +89,9 @@ function onSubscribe() {
   // #ifdef MP-WEIXIN
   uni.requestSubscribeMessage({
     tmplIds: [SUB_RESULT],
+    success: (res: Record<string, string>) => {
+      markSubscribeResult(SUB_RESULT, res?.[SUB_RESULT])
+    },
     complete: () => {
       // 无论同意还是拒绝，12 小时内不再打扰
       uni.setStorageSync('wx_sub_result_at', Date.now())
@@ -110,6 +122,29 @@ function open(item: AppointmentView) {
 /** 已审批（可通行/已入/在访）就能出示二维码；二维码在详情页展示 */
 function canShowQr(item: AppointmentView) {
   return item.status === 30 || item.status === 35 || item.status === 40
+}
+
+/** 待审批 / 已批准但未通行时允许取消 */
+function canCancel(item: AppointmentView) {
+  return item.status === 20 || item.status === 25 || item.status === 30
+}
+
+const cancellingNo = ref('')
+
+async function cancel(item: AppointmentView) {
+  if (cancellingNo.value) return
+  const ok = await confirmBox('取消后需要重新提交申请才能再次进入，确认取消？', '取消申请')
+  if (!ok) return
+  cancellingNo.value = item.appointmentNo
+  try {
+    await cancelAppointment(item.appointmentNo, '访客主动取消')
+    showToast('已取消')
+    await load()
+  } catch (e: any) {
+    showToast(e?.message || '取消失败')
+  } finally {
+    cancellingNo.value = ''
+  }
 }
 
 function switchTab(name: string) {
@@ -146,6 +181,8 @@ async function load() {
 
 onShow(async () => {
   await ensureLogin()
+  // 已同意过的用户：每次进页面静默补一条额度（不弹窗），抵近长期订阅
+  accumulateSubscribe([SUB_RESULT])
   await load()
   refreshNeedSub()
 })
@@ -165,7 +202,7 @@ onShareAppMessage(() => ({
 <style scoped>
 .page {
   min-height: 100vh;
-  background: #eef4fb;
+  background: #fdf3f2;
   padding: 20rpx 24rpx 40rpx;
   box-sizing: border-box;
 }
@@ -230,7 +267,7 @@ onShareAppMessage(() => ({
   height: 88rpx;
   line-height: 88rpx;
   border-radius: 44rpx;
-  background: #1565e8;
+  background: #b3261e;
   color: #ffffff;
   font-size: 34rpx;
 }
@@ -256,7 +293,7 @@ onShareAppMessage(() => ({
 }
 
 .chip.active {
-  background: #1565e8;
+  background: #b3261e;
   color: #ffffff;
 }
 
@@ -328,12 +365,27 @@ onShareAppMessage(() => ({
   padding: 0 28rpx;
   margin: 0;
   border-radius: 32rpx;
-  background: #1565e8;
+  background: #b3261e;
   color: #ffffff;
   font-size: 28rpx;
 }
 
 .qr-btn::after {
+  border: none;
+}
+
+.cancel-btn {
+  margin-top: 12rpx;
+  height: 72rpx;
+  line-height: 72rpx;
+  border-radius: 36rpx;
+  background: #ffffff;
+  color: #b3261e;
+  border: 2rpx solid #b3261e;
+  font-size: 28rpx;
+}
+
+.cancel-btn::after {
   border: none;
 }
 </style>

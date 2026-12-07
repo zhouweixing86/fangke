@@ -10,8 +10,7 @@
     </div>
 
     <el-table v-loading="loading" :data="gates" border stripe>
-      <el-table-column prop="gateCode" label="门点编码" width="150"  sortable />
-      <el-table-column prop="gateName" label="名称" width="150" sortable>
+      <el-table-column prop="gateName" label="名称" width="180" sortable>
         <template #default="{ row }">
           {{ row.gateName }}
           <el-tag v-if="row.unassigned" size="small" type="info" style="margin-left: 6px">系统</el-tag>
@@ -48,19 +47,11 @@
 
     <el-dialog v-model="dialogVisible" :title="editing ? '编辑门点' : '新增门点'" width="520px">
       <el-form :model="form" label-width="90px">
-        <el-form-item label="门点编码" required>
-          <el-input v-model="form.gateCode" :disabled="editing"
-            placeholder="字母数字下划线，如 EAST_GATE" />
-        </el-form-item>
         <el-form-item label="门点名称" required>
           <el-input v-model="form.gateName" placeholder="如 东门（访客通道）" />
         </el-form-item>
         <el-form-item label="门点类型">
-          <el-select v-model="form.gateType" style="width: 100%">
-            <el-option :value="1" label="大门" />
-            <el-option :value="2" label="侧门" />
-            <el-option :value="3" label="车库门" />
-          </el-select>
+          <el-input v-model="form.typeName" maxlength="32" placeholder="手动输入，如 大门 / 人行通道 / 车库门" />
         </el-form-item>
         <el-form-item label="显示顺序">
           <el-input-number v-model="form.sortNo" :min="0" :max="9999" />
@@ -93,9 +84,9 @@ const dialogVisible = ref(false)
 const editing = ref(false)
 const editingId = ref<number | null>(null)
 const form = ref({
-  gateCode: '',
   gateName: '',
   gateType: 1,
+  typeName: '',
   sortNo: 0,
   remark: ''
 })
@@ -112,7 +103,7 @@ async function load() {
 function openCreate() {
   editing.value = false
   editingId.value = null
-  form.value = { gateCode: '', gateName: '', gateType: 1, sortNo: 0, remark: '' }
+  form.value = { gateName: '', gateType: 1, typeName: '', sortNo: 0, remark: '' }
   dialogVisible.value = true
 }
 
@@ -120,9 +111,9 @@ function openEdit(row: GateRow) {
   editing.value = true
   editingId.value = row.id
   form.value = {
-    gateCode: row.gateCode,
     gateName: row.gateName,
     gateType: row.gateType,
+    typeName: row.gateTypeText || '',
     sortNo: row.sortNo,
     remark: row.remark
   }
@@ -134,16 +125,13 @@ async function submit() {
     ElMessage.warning('请填写门点名称')
     return
   }
-  if (!editing.value && !form.value.gateCode.trim()) {
-    ElMessage.warning('请填写门点编码')
-    return
-  }
   saving.value = true
   try {
     if (editing.value && editingId.value) {
       await updateGate(editingId.value, {
         gateName: form.value.gateName,
         gateType: form.value.gateType,
+        typeName: form.value.typeName,
         sortNo: form.value.sortNo,
         remark: form.value.remark
       })

@@ -76,6 +76,14 @@ export const bindPreview = (token: string) =>
 export const bindRole = (payload: Record<string, unknown>) =>
   post<BindResult>('/app/bind', payload)
 
+/* 部门二维码（整改第 11 项）：扫部门码绑定「该部门审批身份」 */
+
+export const bindDeptPreview = (token: string) =>
+  get<{ deptName: string; bindCount: number }>('/app/bind/dept/preview', { token })
+
+export const bindDept = (payload: Record<string, unknown>) =>
+  post<{ deptName: string; deptIds: number[]; login: BindResult['login'] }>('/app/bind/dept', payload)
+
 export const myApprovalCount = () => get<{ pending: number }>('/app/approval/count')
 
 export const myApprovalTodo = (params: Record<string, unknown>) =>
@@ -105,13 +113,23 @@ export const appDictOptions = () =>
   get<{ VISITOR_TYPE: VisitDictOption[]; CAUSE: VisitDictOption[]; AREA: VisitDictOption[] }>('/app/dict/options')
 
 /** 安全作业「十个必须」（公共只读，无需登录；与管理端同源） */
+/** 界面素材是否已配置（logo / safety-bg / nav-bg）：小程序据此决定用上传图还是内置图 */
+/** 界面素材绝对地址（小程序 <image src> 需要完整 URL；与管理端共用同一份） */
+export const assetUrl = (slot: string, version = '') =>
+  `${import.meta.env.VITE_API_BASE || ''}/api/public/asset/${slot}${version ? `?v=${version}` : ''}`
+
+export const publicAssetInfo = (slot: string) =>
+  get<{ configured: boolean; version: string }>(`/public/asset/${slot}/info`)
+
 export const safetyRules = () =>
   get<{
     title: string
+    /** 底部提示语（整改第 18 项，后台可改） */
+    footer: string
     version: string
     updatedAt: string
     /** 后端字段是 sortNo（展示序号，从 1 开始） */
-    items: { id: number; sortNo: number; title: string }[]
+    items: { id: number; sortNo: number; noLabel?: string | null; title: string }[]
   }>('/public/safety-rules')
 
 export const createAppointment = (payload: Record<string, unknown>) =>

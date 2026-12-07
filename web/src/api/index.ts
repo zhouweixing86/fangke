@@ -48,7 +48,6 @@ import type {
   TrafficRow,
   VehicleEventRow,
   VehiclePlateSnapshot,
-  WxRoleQr,
   WxBindingRow,
   ApprovalRecordRow,
   VehiclePlateSyncResult,
@@ -291,6 +290,29 @@ export const deleteDept = (id: number) => del<void>(`/admin/dept/${id}`)
 export const listEmployees = (params: Record<string, unknown>) =>
   get<PageResult<EmployeeView>>('/admin/employee', params)
 
+/** 员工名单导出（含人脸照片，手机号/身份证号明文；仅管理员）；传 ids 则只导出勾选的 */
+export const exportEmployees = (ids?: number[]) =>
+  http.get('/admin/employee/export', {
+    params: ids && ids.length ? { ids: ids.join(',') } : undefined,
+    responseType: 'blob'
+  }) as unknown as Promise<Blob>
+
+/** 批量删除（可恢复，进「删除历史」） */
+export const batchDeleteEmployees = (ids: number[]) =>
+  post<{ deleted: number; failed: number; errors: string[] }>('/admin/employee/batch-delete', { ids })
+
+/** 批量恢复在职：部门和岗位可重新选择（非必填） */
+export const batchRestoreEmployees = (ids: number[], deptId?: number | null, title?: string | null) =>
+  post<{ deleted: number; failed: number; errors: string[] }>('/admin/employee/batch-restore', {
+    ids,
+    deptId: deptId ?? null,
+    title: title ?? null
+  })
+
+/** 批量彻底删除（仅删除历史）：不可恢复 */
+export const batchPurgeEmployees = (ids: number[]) =>
+  post<{ deleted: number; failed: number; errors: string[] }>('/admin/employee/batch-purge', { ids })
+
 export const createEmployee = (data: Record<string, unknown>) =>
   post<EmployeeView>('/admin/employee', data)
 
@@ -298,6 +320,9 @@ export const updateEmployee = (id: number, data: Record<string, unknown>) =>
   put<EmployeeView>(`/admin/employee/${id}`, data)
 
 export const stopEmployee = (id: number) => del<void>(`/admin/employee/${id}`)
+
+/** 物理删除（整改第 7 项）：先撤销授权并从设备删名单，再删档案，不可恢复 */
+export const purgeEmployee = (id: number) => del<void>(`/admin/employee/${id}/permanent`)
 
 /** 恢复在职：状态改回在职并把授权/名单重新下发（等价于重新新增一遍） */
 export const enableEmployee = (id: number) => post<EmployeeView>(`/admin/employee/${id}/enable`)
@@ -438,16 +463,8 @@ export const updateRole = (id: number, data: Record<string, unknown>) =>
   put<void>(`/admin/roles/${id}`, data)
 export const deleteRole = (id: number) => del<void>(`/admin/roles/${id}`)
 
-/* ---------------- 微信角色二维码（C-76） ---------------- */
-
-export const listWxRoleQr = () => get<WxRoleQr[]>('/admin/wx-role-qr')
-export const regenerateWxRoleQr = (roleId: number) =>
-  post<WxRoleQr>(`/admin/wx-role-qr/${roleId}/regenerate`)
-/** 小程序码（C-81）：未配置 AppID 时 configured=false，前端回退链接二维码 */
-export const fetchWxRoleWxacode = (roleId: number) =>
-  get<{ configured: boolean; imageBase64: string | null; hint: string | null }>(
-    `/admin/wx-role-qr/${roleId}/wxacode`
-  )
+/* ---------------- 部门二维码（原角色二维码，整改第 11 项） ---------------- */
+// 角色二维码页面已下线：统一改为按部门生成二维码，扫码获得该部门的审批身份。
 
 /* ---------------- 审批台账（C-80） ---------------- */
 
@@ -628,6 +645,8 @@ export interface SafetyRuleItem {
 
 export interface SafetyRulesView {
   title: string
+  /** 底部提示语（整改第 18 项，后台可改） */
+  footer: string
   version: string
   updatedAt: string
   items: SafetyRuleItem[]
@@ -639,19 +658,28 @@ export const getSafetyRules = () => get<SafetyRulesView>('/public/safety-rules')
 export interface SafetyRuleAdminItem {
   id: number
   no: number
+  /** 展示用编号：空串表示不显示编号 */
+  noLabel?: string
   title: string
 }
 
 export interface SafetyRulesAdminView {
   title: string
+  /** 底部提示语（留空=用默认文案） */
+  footer: string
   updatedAt: string
   items: SafetyRuleAdminItem[]
 }
 
 export const getSafetyRulesAdmin = () => get<SafetyRulesAdminView>('/admin/safety/rules')
 
-export const saveSafetyRules = (title: string, items: string[]) =>
-  put<{ count: number; title: string; updatedAt: string }>('/admin/safety/rules', { title, items })
+export const saveSafetyRules = (title: string, footer: string,
+                                items: { no: string | null; text: string }[]) =>
+  put<{ count: number; title: string; footer: string; updatedAt: string }>('/admin/safety/rules', {
+    title,
+    footer,
+    items
+  })
 /* ---------------- 登录页背景图（C-119） ---------------- */
 
 export interface LoginBgInfo {
@@ -685,3 +713,42 @@ export const broadcastTest = (text: string) => post<BroadcastLogRow>('/admin/bro
 
 export const broadcastSaveSettings = (data: Record<string, unknown>) =>
   put<void>('/admin/broadcast/settings', data)
+
+/* ---------------- 部门二维码（整改第 11 项，替代角色二维码） ---------------- */
+
+export interface DeptQrRow {
+  deptId: number
+  deptName: string
+  /** 未生成过二维码时为空 */
+  token: string | null
+  status: number | null
+  createdAt: string | null
+  /** 已绑定人数：为 0 时该部门区域的申请无人可批 */
+  bindCount: number
+}
+
+export const listDeptQr = () => get<DeptQrRow[]>('/admin/dept-qr')
+
+/** 生成／重置：重置后旧码立即失效 */
+export const regenerateDeptQr = (deptId: number) =>
+  post<DeptQrRow>(`/admin/dept-qr/${deptId}/regenerate`)
+
+/** 小程序码（未配置 AppID 时 configured=false，前端回退链接二维码） */
+export const fetchDeptQrWxacode = (deptId: number) =>
+  get<{ configured: boolean; imageBase64: string | null; hint: string | null }>(
+    `/admin/dept-qr/${deptId}/wxacode`
+  )
+/* ---------------- 界面素材（logo / 安全须知背景 / 侧边栏背景） ---------------- */
+
+export const getAssetInfo = (slot: string) =>
+  get<{ slot: string; configured: boolean; version: string; updatedAt: string }>(`/admin/asset/${slot}`)
+
+export const uploadAsset = (slot: string, contentType: string, base64: string) =>
+  post<{ configured: boolean; version: string }>(`/admin/asset/${slot}`, { contentType, base64 })
+
+export const resetAsset = (slot: string) =>
+  del<{ configured: boolean; version: string }>(`/admin/asset/${slot}`)
+
+/** 图片直链（不走 axios，直接给 img src 用） */
+export const publicAssetUrl = (slot: string, version = '') =>
+  `/api/public/asset/${slot}${version ? `?v=${version}` : ''}`

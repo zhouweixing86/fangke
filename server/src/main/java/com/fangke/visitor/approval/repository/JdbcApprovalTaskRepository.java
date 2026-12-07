@@ -68,7 +68,8 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
                     rs.getString("purpose"),
                     rs.getTimestamp("start_time").toLocalDateTime(),
                     rs.getTimestamp("end_time").toLocalDateTime(),
-                    rs.getTimestamp("created_at").toLocalDateTime());
+                    rs.getTimestamp("created_at").toLocalDateTime(),
+                    rs.getString("dept_name"));
 
     public JdbcApprovalTaskRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -149,11 +150,12 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
     public List<TodoRow> findTodo(Long assigneeId, int offset, int limit) {
         return jdbc.query("""
                         SELECT t.id AS task_id, t.level, t.node_name, a.id AS appointment_id, a.appointment_no,
-                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time,
+                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time, d.dept_name,
                                t.created_at
                         FROM approval_task t
                         JOIN appointment a ON a.id = t.appointment_id
                         LEFT JOIN visitor v ON v.id = a.visitor_id
+                        LEFT JOIN dept d ON d.id = a.dept_id
                         WHERE t.assignee_id = ? AND t.status = 1 AND t.assignee_type = 1
                         ORDER BY t.created_at
                         LIMIT ? OFFSET ?
@@ -173,11 +175,12 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
         args.add(offset);
         return jdbc.query("""
                         SELECT t.id AS task_id, t.level, t.node_name, a.id AS appointment_id, a.appointment_no,
-                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time,
+                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time, d.dept_name,
                                t.created_at
                         FROM approval_task t
                         JOIN appointment a ON a.id = t.appointment_id
                         LEFT JOIN visitor v ON v.id = a.visitor_id
+                        LEFT JOIN dept d ON d.id = a.dept_id
                         WHERE t.status = 1 AND (
                             (t.assignee_type = 3 AND t.assignee_id = ?)
                             OR (t.assignee_type = 2 AND t.assignee_role IN (%s))
@@ -191,6 +194,101 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
     @Override
     public void updateStatus(Long id, int status) {
         jdbc.update("UPDATE approval_task SET status = ?, finished_at = NOW(3) WHERE id = ?", status, id);
+    }
+
+    @Override
+    public boolean claimPending(Long taskId, int status) {
+        // 只有仍处于「待处理(1)」时才改，重复提交第二次影响 0 行
+        int rows = jdbc.update(
+                "UPDATE approval_task SET status = ?, finished_at = NOW(3) WHERE id = ? AND status = 1",
+                status, taskId);
+        return rows > 0;
+    }
+
+    /* ---------------- 部门维度（部门二维码绑定后可见） ---------------- */
+
+    @Override
+    public long countPendingByRolesAndDepts(List<String> roles, Long adminUserId, List<Long> deptIds) {
+        List<Object> args = new ArrayList<>();
+        String where = pendingWhere(roles, adminUserId, deptIds, args);
+        Long count = jdbc.queryForObject("""
+                        SELECT COUNT(1) FROM approval_task t
+                        JOIN appointment a ON a.id = t.appointment_id
+                        WHERE t.status = 1 AND (%s)
+                        """.formatted(where), Long.class, args.toArray());
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public List<TodoRow> findTodoByRolesAndDepts(List<String> roles, Long adminUserId, List<Long> deptIds,
+                                                 int offset, int limit) {
+        List<Object> args = new ArrayList<>();
+        String where = pendingWhere(roles, adminUserId, deptIds, args);
+        args.add(limit);
+        args.add(offset);
+        return jdbc.query("""
+                        SELECT t.id AS task_id, t.level, t.node_name, a.id AS appointment_id, a.appointment_no,
+                               v.name AS visitor_name, v.id_card_mask, a.purpose, a.start_time, a.end_time, d.dept_name,
+                               t.created_at
+                        FROM approval_task t
+                        JOIN appointment a ON a.id = t.appointment_id
+                        LEFT JOIN visitor v ON v.id = a.visitor_id
+                        LEFT JOIN dept d ON d.id = a.dept_id
+                        WHERE t.status = 1 AND (%s)
+                        ORDER BY t.created_at
+                        LIMIT ? OFFSET ?
+                        """.formatted(where), TASK_ROW_MAPPER, args.toArray());
+    }
+
+    /**
+     * 待办可见范围：账号任务 / 角色任务 / 部门范围内的单。
+     *
+     * <p>部门这条是整改口径——「扫码获得该部门审批权」，所以部门范围内的待办对绑定人可见，
+     * 哪怕节点配的是「指定人员」（指定人员是手机号匹配的员工，小程序侧未必能对上）。
+     */
+    private String pendingWhere(List<String> roles, Long adminUserId, List<Long> deptIds, List<Object> args) {
+        List<String> safeRoles = roles == null ? List.of() : roles;
+        String rolePlaceholders = safeRoles.isEmpty() ? "NULL"
+                : String.join(",", java.util.Collections.nCopies(safeRoles.size(), "?"));
+        StringBuilder sb = new StringBuilder();
+        sb.append("(t.assignee_type = 3 AND t.assignee_id = ?)");
+        args.add(adminUserId == null ? -1L : adminUserId);
+        sb.append(" OR (t.assignee_type = 2 AND t.assignee_role IN (").append(rolePlaceholders).append("))");
+        args.addAll(safeRoles);
+        if (deptIds != null && !deptIds.isEmpty()) {
+            // 申请单可能绑定多个审批部门（事由多选）：用 FIND_IN_SET 匹配 dept_ids
+            for (Long deptId : deptIds) {
+                sb.append(" OR FIND_IN_SET(?, a.dept_ids)");
+                args.add(String.valueOf(deptId));
+            }
+            String rolePlaceholders2 = String.join(",",
+                    java.util.Collections.nCopies(deptIds.size(), "?"));
+            sb.append(" OR t.assignee_role IN (").append(rolePlaceholders2).append(")");
+            for (Long deptId : deptIds) {
+                args.add("DEPT:" + deptId);
+            }
+        }
+        return sb.toString();
+    }
+
+    @Override
+    public boolean taskInDepts(Long taskId, List<Long> deptIds) {
+        if (taskId == null || deptIds == null || deptIds.isEmpty()) {
+            return false;
+        }
+        List<Object> args = new ArrayList<>();
+        args.add(taskId);
+        StringBuilder where = new StringBuilder();
+        for (Long deptId : deptIds) {
+            where.append(where.length() == 0 ? "" : " OR ").append("FIND_IN_SET(?, a.dept_ids)");
+            args.add(String.valueOf(deptId));
+        }
+        Long count = jdbc.queryForObject("""
+                        SELECT COUNT(1) FROM approval_task t
+                        JOIN appointment a ON a.id = t.appointment_id
+                        WHERE t.id = ? AND (%s)
+                        """.formatted(where), Long.class, args.toArray());
+        return count != null && count > 0;
     }
 
     @Override
@@ -249,6 +347,7 @@ public class JdbcApprovalTaskRepository implements ApprovalTaskRepository {
                         JOIN approval_task t ON t.id = aa.task_id
                         JOIN appointment a ON a.id = aa.appointment_id
                         LEFT JOIN visitor v ON v.id = a.visitor_id
+                        LEFT JOIN dept d ON d.id = a.dept_id
                         """ + where + " ORDER BY aa.id DESC LIMIT ? OFFSET ?",
                 (rs, i) -> new DoneRow(
                         rs.getLong("task_id"),

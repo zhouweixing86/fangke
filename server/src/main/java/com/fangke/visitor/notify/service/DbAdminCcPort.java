@@ -25,13 +25,37 @@ public class DbAdminCcPort implements CcPort {
     private final AdminUserRepository adminUserRepository;
     private final WxBindingRepository wxBindingRepository;
     private final NotifyService notifyService;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public DbAdminCcPort(AdminUserRepository adminUserRepository,
                          WxBindingRepository wxBindingRepository,
-                         NotifyService notifyService) {
+                         NotifyService notifyService,
+                         org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.adminUserRepository = adminUserRepository;
         this.wxBindingRepository = wxBindingRepository;
         this.notifyService = notifyService;
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public void ccToDept(String deptId, Long appointmentId, String appointmentNo, String visitorName,
+                         String timeRange, String stage) {
+        if (deptId == null || deptId.isBlank()) {
+            return;
+        }
+        NotifyTemplates.Content content =
+                NotifyTemplates.approvalCc(visitorName, appointmentNo, timeRange, stage);
+        String dedup = "cc:dept:" + deptId + ":" + stage;
+        List<Long> employeeIds = jdbc.queryForList("""
+                SELECT b.employee_id FROM wx_binding_dept d
+                JOIN wx_binding b ON b.id = d.binding_id
+                WHERE d.dept_id = ? AND b.employee_id IS NOT NULL
+                """, Long.class, Long.valueOf(deptId));
+        for (Long employeeId : employeeIds) {
+            notifyService.notifyEmployee(employeeId, NotifyTemplates.APPROVAL_CC, content,
+                    "APPOINTMENT", appointmentNo, dedup, false);
+        }
+        log.info("按部门抄送 deptId={} 预约={} 收件人={}", deptId, appointmentNo, employeeIds.size());
     }
 
     @Override

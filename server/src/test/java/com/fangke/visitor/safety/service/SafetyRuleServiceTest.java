@@ -69,32 +69,37 @@ class SafetyRuleServiceTest {
 
     @Test
     void 保存时去掉空白项并透传清洗后的内容() {
-        service.save(List.of(" 第一条 ", "   ", "第二条"), 7L);
+        service.save(java.util.List.of(
+                new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, " 第一条 "),
+                new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "   "),
+                new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "第二条")), 7L);
 
-        verify(repository).replaceAll(List.of("第一条", "第二条"), 7L);
+        verify(repository).replaceAll(List.of(
+                new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "第一条"),
+                new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "第二条")), 7L);
         // 没传标题就不动配置，避免只想改条目时把标题清空
         verify(configService, never()).save(any(), any(), any(), any());
     }
 
     @Test
     void 保存标题时写入配置并保留条目() {
-        service.save("  某某单位安全作业“十个必须”  ", List.of("第一条"), 7L);
+        service.save("  某某单位安全作业“十个必须”  ", List.of(new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "第一条")), 7L);
 
         verify(configService).save(eq(SafetyRuleService.TITLE_KEY),
                 eq("某某单位安全作业“十个必须”"), any(), eq(7L));
-        verify(repository).replaceAll(List.of("第一条"), 7L);
+        verify(repository).replaceAll(List.of(new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "第一条")), 7L);
     }
 
     @Test
     void 标题过长拒绝保存() {
-        assertThrows(BusinessException.class, () -> service.save("标".repeat(65), List.of("第一条"), 1L));
+        assertThrows(BusinessException.class, () -> service.save("标".repeat(121), List.of(new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "第一条")), 1L));
         verify(repository, never()).replaceAll(any(), any());
     }
 
     @Test
     void 空列表或全空白拒绝保存() {
-        assertThrows(BusinessException.class, () -> service.save(List.of(), 1L));
-        assertThrows(BusinessException.class, () -> service.save(List.of("  ", ""), 1L));
+        assertThrows(BusinessException.class, () -> service.save(java.util.List.<com.fangke.visitor.safety.repository.SafetyRuleRepository.Item>of(), 1L));
+        assertThrows(BusinessException.class, () -> service.save(java.util.List.of(new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "  "), new com.fangke.visitor.safety.repository.SafetyRuleRepository.Item(null, "")), 1L));
         verify(repository, never()).replaceAll(any(), any());
     }
 }

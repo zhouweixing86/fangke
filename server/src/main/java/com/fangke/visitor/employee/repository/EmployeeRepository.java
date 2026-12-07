@@ -57,9 +57,60 @@ public interface EmployeeRepository {
 
     List<Employee> search(String keyword, Integer status, int offset, int limit);
 
+    /**
+     * 带部门筛选的查询（员工管理「按部门筛选」）。
+     *
+     * <p>默认忽略部门参数，测试替身不用改；生产实现见 JdbcEmployeeRepository。
+     */
+    default List<Employee> search(String keyword, Integer status, Long deptId, int offset, int limit) {
+        return search(keyword, status, offset, limit);
+    }
+
     long count(String keyword, Integer status);
 
+    /** 带部门筛选的计数；默认忽略部门参数。 */
+    default long count(String keyword, Integer status, Long deptId) {
+        return count(keyword, status);
+    }
+
     void updateStatus(Long id, int status);
+
+    /**
+     * 物理删除员工档案（整改第 7 项）：同时清掉照片与指向该员工的引用。
+     *
+     * <p>默认空实现，测试替身可忽略；生产实现见 JdbcEmployeeRepository。
+     */
+    default void hardDelete(Long id) {
+    }
+
+    /**
+     * 软删除（2026-12-04）：只打 deleted_at 标记，档案与照片保留，可在「删除历史」里恢复。
+     *
+     * @return true 表示本次真的删掉了（原本未删）
+     */
+    default boolean softDelete(Long id) {
+        return false;
+    }
+
+    /** 从删除历史恢复：清 deleted_at、状态回在职，部门和岗位按传入值覆盖（为空则保留原值）。 */
+    default boolean restore(Long id, Long deptId, String title) {
+        return false;
+    }
+
+    /** 按 id 查（**包含已删除**）：删除历史里的恢复/彻底删除要用。 */
+    default java.util.Optional<Employee> findByIdIncludingDeleted(Long id) {
+        return findById(id);
+    }
+
+    /** 删除历史列表。默认空，测试替身可忽略。 */
+    default List<Employee> searchDeleted(String keyword, Long deptId, int offset, int limit) {
+        return List.of();
+    }
+
+    /** 删除历史条数。 */
+    default long countDeleted(String keyword, Long deptId) {
+        return 0;
+    }
 
     void updateFaceStatus(Long id, int faceStatus);
 

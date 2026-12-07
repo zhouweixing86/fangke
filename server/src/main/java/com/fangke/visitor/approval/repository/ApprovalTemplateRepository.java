@@ -22,6 +22,43 @@ public interface ApprovalTemplateRepository {
     /** 当前生效的全局模板（多套时取 id 最小的一套，避免歧义）。 */
     Optional<ApprovalTemplate> findEnabledGlobal();
 
+    /**
+     * 按部门取启用模板（整改第 2 项）：部门专属优先，没有则回退全单位 GLOBAL。
+     *
+     * <p>默认直接回退 GLOBAL，测试替身只实现关心的方法即可。
+     */
+    default Optional<ApprovalTemplate> findEnabledForDept(Long deptId) {
+        return findEnabledGlobal();
+    }
+
+    /** 模板归属部门；{@code null} 表示全单位兜底模板。 */
+    default Long deptIdOf(Long templateId) {
+        return null;
+    }
+
+    /** 设置模板归属部门（{@code null} = 恢复全单位）。 */
+    default void saveDept(Long templateId, Long deptId) {
+    }
+
+    /**
+     * 模板 → 部门范围（整改第 2 项，管理端列表展示用）。
+     *
+     * @param deptId   null 表示全单位兜底模板
+     * @param deptName 部门名；deptId 为 null 时为「全单位」
+     */
+    record TemplateDept(Long templateId, Long deptId, String deptName) {
+    }
+
+    /** 默认空列表，测试替身可忽略。 */
+    default List<TemplateDept> deptScopes() {
+        return List.of();
+    }
+
+    /** 单个模板的部门范围。 */
+    default TemplateDept deptScopeOf(Long templateId) {
+        return null;
+    }
+
     Optional<ApprovalNode> findNode(Long nodeId);
 
     /** 新建模板，返回主键。 */

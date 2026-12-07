@@ -34,12 +34,14 @@ public class ApprovalTemplateAdminService {
 
     /** 管理端提交的一个节点（抄送用角色码，比让前端传 nodeId 稳）。 */
     public record NodeSpec(String nodeName, String assigneeRole, String approveMode,
-                           Boolean allowEditGates, List<String> ccRoles) {
+                           Boolean allowEditGates, List<String> ccRoles,
+                           /* 整改第 5 项：1 指定人员 / 2 角色（默认） */
+                           Integer assigneeType, List<Long> userIds, Long deptId) {
     }
 
-    /** 整份模板：节点 + 提交时抄送。 */
+    /** 整份模板：节点 + 提交时抄送 + 适用部门（null=全单位兜底，整改第 2 项）。 */
     public record TemplateSpec(String templateName, Boolean enabled, String remark,
-                               List<NodeSpec> nodes, List<String> submitCcRoles) {
+                               List<NodeSpec> nodes, List<String> submitCcRoles, Long deptId) {
     }
 
     private final ApprovalTemplateRepository templateRepository;
@@ -60,6 +62,11 @@ public class ApprovalTemplateAdminService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "审批模板不存在：" + id));
     }
 
+    /** 模板的部门范围（管理端列表展示用，整改第 2 项）。 */
+    public ApprovalTemplateRepository.TemplateDept deptScopeOf(Long templateId) {
+        return templateRepository.deptScopeOf(templateId);
+    }
+
     /** 角色下拉（管理端配置页用）。 */
     public List<AdminUserRepository.RoleRow> roles() {
         return adminUserRepository.roles();
@@ -72,7 +79,8 @@ public class ApprovalTemplateAdminService {
                 ApprovalTemplate.SCOPE_GLOBAL, spec.enabled() == null || spec.enabled(),
                 trim(spec.remark()));
         saveChildren(id, nodes, spec.submitCcRoles());
-        log.info("新建审批模板 id={} 节点数={}", id, nodes.size());
+        templateRepository.saveDept(id, spec.deptId());
+        log.info("新建审批模板 id={} 节点数={} 部门={}", id, nodes.size(), spec.deptId());
         return get(id);
     }
 
@@ -83,7 +91,8 @@ public class ApprovalTemplateAdminService {
         templateRepository.updateMeta(id, text(spec.templateName(), "默认审批流程"),
                 spec.enabled() == null || spec.enabled(), trim(spec.remark()));
         saveChildren(id, nodes, spec.submitCcRoles());
-        log.info("更新审批模板 id={} 节点数={}", id, nodes.size());
+        templateRepository.saveDept(id, spec.deptId());
+        log.info("更新审批模板 id={} 节点数={} 部门={}", id, nodes.size(), spec.deptId());
         return get(id);
     }
 
@@ -106,9 +115,16 @@ public class ApprovalTemplateAdminService {
         List<ApprovalNode> entities = new ArrayList<>();
         for (int i = 0; i < nodes.size(); i++) {
             NodeSpec spec = nodes.get(i);
-            entities.add(ApprovalNode.of(templateId, i + 1, spec.nodeName().trim(),
-                    spec.assigneeRole().trim(), ApprovalNode.MODE_ANY,
-                    spec.allowEditGates() == null || spec.allowEditGates()));
+            int type = spec.assigneeType() == null ? ApprovalNode.TYPE_ROLE : spec.assigneeType();
+            List<Long> userIds = type == ApprovalNode.TYPE_PERSON && spec.userIds() != null
+                    ? spec.userIds().stream().distinct().toList() : List.of();
+            entities.add(new ApprovalNode(null, templateId, i + 1, spec.nodeName().trim(),
+                    type,
+                    type == ApprovalNode.TYPE_DEPT
+                            ? (spec.deptId() == null ? ApprovalNode.DEPT_ROLE : "DEPT:" + spec.deptId())
+                            : type == ApprovalNode.TYPE_PERSON ? null : spec.assigneeRole().trim(),
+                    ApprovalNode.MODE_ANY,
+                    spec.allowEditGates() == null || spec.allowEditGates(), userIds));
         }
         templateRepository.replaceNodes(templateId, entities);
 
@@ -137,15 +153,28 @@ public class ApprovalTemplateAdminService {
             if (node.nodeName() == null || node.nodeName().isBlank()) {
                 throw new BusinessException(ErrorCode.PARAM_MISSING, "节点名称不能为空");
             }
-            if (node.assigneeRole() == null || node.assigneeRole().isBlank()) {
-                throw new BusinessException(ErrorCode.PARAM_MISSING,
-                        "节点『" + node.nodeName() + "』必须选择处理角色");
-            }
-            if (!roleCodes.contains(node.assigneeRole().trim())) {
-                throw new BusinessException(ErrorCode.PARAM_INVALID,
-                        "角色不存在：" + node.assigneeRole());
+            if (node.assigneeType() != null && node.assigneeType() == ApprovalNode.TYPE_DEPT) {
+                // 部门领导节点：不指定人、不指定角色，由该部门二维码绑定人处理
+            } else if (node.assigneeType() != null && node.assigneeType() == ApprovalNode.TYPE_PERSON) {
+                // 整改第 5 项：指定人员节点必须至少一个人，否则没人能批
+                if (node.userIds() == null || node.userIds().isEmpty()) {
+                    throw new BusinessException(ErrorCode.PARAM_MISSING,
+                            "节点『" + node.nodeName() + "』至少指定一个审批人");
+                }
+            } else {
+                if (node.assigneeRole() == null || node.assigneeRole().isBlank()) {
+                    throw new BusinessException(ErrorCode.PARAM_MISSING,
+                            "节点『" + node.nodeName() + "』必须选择处理角色");
+                }
+                if (!roleCodes.contains(node.assigneeRole().trim())) {
+                    throw new BusinessException(ErrorCode.PARAM_INVALID,
+                            "角色不存在：" + node.assigneeRole());
+                }
             }
             for (String cc : distinct(node.ccRoles())) {
+                if (cc.startsWith("DEPT:")) {
+                    continue; // 按部门抄送（如安全保卫科），不校验角色
+                }
                 if (!roleCodes.contains(cc)) {
                     throw new BusinessException(ErrorCode.PARAM_INVALID, "抄送角色不存在：" + cc);
                 }

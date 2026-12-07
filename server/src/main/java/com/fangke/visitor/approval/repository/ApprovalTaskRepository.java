@@ -21,7 +21,9 @@ public interface ApprovalTaskRepository {
             String purpose,
             LocalDateTime startTime,
             LocalDateTime endTime,
-            LocalDateTime createdAt) {
+            LocalDateTime createdAt,
+            /** 审批科室（申请单所属部门的名称），小程序直接显示这个而不是节点名。 */
+            String deptName) {
     }
 
     long insert(ApprovalTask task);
@@ -47,6 +49,39 @@ public interface ApprovalTaskRepository {
      * 后台待办列表：角色任务（该角色任一账号都能看到）+ 指派给本人的账号任务。
      */
     List<TodoRow> findTodoByRoles(List<String> roles, Long adminUserId, int offset, int limit);
+
+    /**
+     * 部门 + 角色的待办数（部门二维码绑定后）。
+     *
+     * <p>申请单提交时按「来访区域 → 主责部门」写入 {@code appointment.dept_id}，
+     * 绑定了该部门二维码的人应当能看到这些单——无论节点配的是角色还是指定人员（L5 口径）。
+     * 默认退回旧的纯角色口径，测试替身无需改动。
+     */
+    default long countPendingByRolesAndDepts(List<String> roles, Long adminUserId, List<Long> deptIds) {
+        return countPendingByRoles(roles, adminUserId);
+    }
+
+    /** 部门 + 角色的待办列表；默认退回旧的纯角色口径。 */
+    default List<TodoRow> findTodoByRolesAndDepts(List<String> roles, Long adminUserId, List<Long> deptIds,
+                                                 int offset, int limit) {
+        return findTodoByRoles(roles, adminUserId, offset, limit);
+    }
+
+    /** 该任务所属申请单的部门是否在给定部门集合内；默认 false。 */
+    default boolean taskInDepts(Long taskId, List<Long> deptIds) {
+        return false;
+    }
+
+    /**
+     * 抢占一条待办：只有还是「待处理」时才能改成目标状态。
+     *
+     * <p>双击/重放提交时第二次会更新 0 行，调用方据此拒绝重复处理，
+     * 从根上避免同一任务产生多条一模一样的审批记录。
+     */
+    default boolean claimPending(Long taskId, int status) {
+        updateStatus(taskId, status);
+        return true;
+    }
 
     /** 「已审批」行（C-76）：微信审批人按 operator_id + operator_type 查自己处理过的任务。 */
     record DoneRow(long taskId, int level, String nodeName, long appointmentId, String appointmentNo,

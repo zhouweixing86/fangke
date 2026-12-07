@@ -34,6 +34,12 @@ public class ConfigAdminService {
             "notify.sms-enabled",
             /* 安全作业「十个必须」的标题（docs/03 C-124，为空则用代码里的默认标题） */
             "safety.title",
+            /* 安全作业须知底部提示语（整改第 18 项，为空则用代码里的默认文案） */
+            "safety.footer",
+            /* 界面素材（2026-12-02）：品牌 logo、安全须知背景、侧边栏背景，存对象存储 key */
+            "ui.logo",
+            "safety.bg",
+            "ui.nav-bg",
             /* 登录页背景图在对象存储里的 key（上传后自动写入，页面读 /api/public/login-bg） */
             "login.bg",
             /* 语音播报（docs/03 C-132）：开关、文案、防抖秒数；地址/帐号/口令走环境变量 */

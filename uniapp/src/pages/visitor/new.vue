@@ -26,26 +26,36 @@
         </view>
       </picker>
 
-      <view class="period">
-        <view v-for="p in periods" :key="p.value" class="period-item" @click="form.period = p.value">
-          <view class="radio" :class="{ checked: form.period === p.value }">
-            <text v-if="form.period === p.value" class="tick">✓</text>
+      <view class="row">
+        <text class="label required">开始时间</text>
+        <picker mode="time" :value="form.startTime" @change="onStartTime">
+          <view class="row-value">
+            <text>{{ form.startTime }}</text>
+            <text class="arrow">›</text>
           </view>
-          <text class="period-text">{{ p.label }}</text>
-        </view>
+        </picker>
+      </view>
+
+      <!-- 跨天预约（整改 L13）：结束日期与来访日期不同时才需要改 -->
+      <view class="row">
+        <text class="label">结束日期</text>
+        <picker mode="date" :value="form.endDate || form.date" :start="form.date" :end="maxDate"
+          @change="onEndDate">
+          <view class="row-value">
+            <text>{{ form.endDate || form.date }}</text>
+            <text class="arrow">›</text>
+          </view>
+        </picker>
       </view>
 
       <view class="row">
-        <text class="label">被访人手机</text>
-        <input v-model="form.visitPhone" class="input" type="number" maxlength="11"
-          placeholder="选填，由被访人提供" @blur="lookupHost" />
-      </view>
-
-      <view class="row">
-        <text class="label">被访人</text>
-        <view class="row-value">
-          <text :class="hostName ? 'host' : 'ph'">{{ hostName || '选填，由手机号自动匹配' }}</text>
-        </view>
+        <text class="label required">结束时间</text>
+        <picker mode="time" :value="form.endTime" @change="onEndTime">
+          <view class="row-value">
+            <text>{{ form.endTime }}</text>
+            <text class="arrow">›</text>
+          </view>
+        </picker>
       </view>
 
       <view class="row">
@@ -64,13 +74,8 @@
       </view>
 
       <view class="row">
-        <text class="label required">公司</text>
-        <input v-model="form.company" class="input" placeholder="请填写您的公司" />
-      </view>
-
-      <view class="row">
-        <text class="label">职务</text>
-        <input v-model="form.position" class="input" placeholder="请填写您的职务" />
+        <text class="label">单位/个人</text>
+        <input v-model="form.company" class="input" placeholder="选填，请填写您的单位或个人名称" />
       </view>
 
       <view class="row">
@@ -111,9 +116,23 @@
         </view>
       </picker>
 
+      <!-- 来访事由：基础字典 CAUSE（决定审批部门），必选 -->
+      <picker v-if="causeOptions.length" :range="causeOptions" :value="causeIndex < 0 ? 0 : causeIndex"
+        @change="onCause">
+        <view class="row">
+          <text class="label required">来访事由</text>
+          <view class="row-value">
+            <text :class="form.causeId ? '' : 'ph'">
+              {{ form.causeId ? causeOptions[causeIndex] : '请选择' }}
+            </text>
+            <text class="arrow">›</text>
+          </view>
+        </view>
+      </picker>
+
       <view class="purpose">
-        <text class="label">具体事由</text>
-        <textarea v-model="form.purpose" class="textarea" maxlength="50" placeholder="请输入具体事由" />
+        <text class="label">具体说明</text>
+        <textarea v-model="form.purpose" class="textarea" maxlength="50" placeholder="选填，补充说明" />
         <text class="counter">{{ form.purpose.length }} / 50</text>
       </view>
 
@@ -174,7 +193,7 @@
 <script setup lang="ts">
 import { onShareAppMessage, onShow } from '@dcloudio/uni-app'
 import { computed, reactive, ref } from 'vue'
-import { createAppointment, appDictOptions, listAppGates, lookupEmployee } from '@/api'
+import { createAppointment, appDictOptions, listAppGates } from '@/api'
 import type { GateOption, VisitDictOption } from '@/api/types'
 import { visitorOpenid } from '@/utils/visitor'
 import { alert, showToast } from '@/utils/ui'
@@ -188,29 +207,24 @@ interface Mate {
 const DEFAULT_VISIT_TYPES = ['商务', '施工', '送货']
 const visitTypes = ref<string[]>([...DEFAULT_VISIT_TYPES])
 const typeIndex = ref(0)
-const periods = [
-  { value: 1, label: '全天' },
-  { value: 2, label: '上午' },
-  { value: 3, label: '下午' }
-]
 
 const form = reactive({
   visitorType: DEFAULT_VISIT_TYPES[0],
   date: '',
-  period: 1,
-  visitPhone: '',
+  startTime: '09:00',
+  endTime: '17:00',
+  endDate: '',
   name: '',
   phone: '',
   idCard: '',
   company: '',
-  position: '',
   plateNo: '',
+  causeId: undefined as number | undefined,
   purpose: '',
   remark: '',
   areaId: undefined as number | undefined
 })
 
-const hostName = ref('')
 const submitting = ref(false)
 const mates = ref<Mate[]>([])
 const mateTotal = ref('')
@@ -224,6 +238,9 @@ const gateIndex = ref(0)
 const gateScope = computed(() => (gateIndex.value === 0 ? 2 : 1))
 const selectedGateIds = ref<number[]>([])
 
+const causes = ref<VisitDictOption[]>([])
+const causeOptions = computed(() => causes.value.map((c) => c.name))
+const causeIndex = ref(-1)
 const areas = ref<VisitDictOption[]>([])
 const areaOptions = computed(() => areas.value.map((a) => a.name))
 const areaIndex = ref(-1)
@@ -247,17 +264,22 @@ function restoreLastForm() {
   const saved = uni.getStorageSync(LAST_FORM_KEY)
   if (!saved || typeof saved !== 'object') return
   const text = (v: unknown) => (typeof v === 'string' ? v : '')
-  form.visitPhone = text(saved.visitPhone)
   form.name = text(saved.name)
   form.phone = text(saved.phone)
   form.idCard = text(saved.idCard)
   form.company = text(saved.company)
-  form.position = text(saved.position)
   form.plateNo = text(saved.plateNo)
   form.purpose = text(saved.purpose)
   form.remark = text(saved.remark)
   if (text(saved.visitorType)) form.visitorType = text(saved.visitorType)
-  if (typeof saved.period === 'number') form.period = saved.period
+  if (text(saved.startTime)) form.startTime = text(saved.startTime)
+  if (text(saved.endTime)) form.endTime = text(saved.endTime)
+  if (text(saved.endDate)) form.endDate = text(saved.endDate)
+  // 来访区域是必填项，不一起带出来的话每次都要重选
+  if (typeof saved.areaId === 'number') form.areaId = saved.areaId
+  if (typeof saved.causeId === 'number') form.causeId = saved.causeId
+  // 结束日期只在跨天时有意义：上次填的已早于今天就直接丢弃，否则提交会被校验拦住
+  if (form.endDate && form.endDate < form.date) form.endDate = ''
   if (Array.isArray(saved.mates)) {
     mates.value = saved.mates
       .filter((m: unknown) => !!m && typeof (m as Mate).name === 'string')
@@ -269,17 +291,18 @@ function restoreLastForm() {
 function saveLastForm() {
   uni.setStorageSync(LAST_FORM_KEY, {
     visitorType: form.visitorType,
-    period: form.period,
-    visitPhone: form.visitPhone,
+    startTime: form.startTime,
+    endTime: form.endTime,
+    endDate: form.endDate,
     name: form.name,
     phone: form.phone,
     idCard: form.idCard,
     company: form.company,
-    position: form.position,
     plateNo: form.plateNo,
     purpose: form.purpose,
     remark: form.remark,
     areaId: form.areaId,
+    causeId: form.causeId,
     mates: mates.value.map((m) => ({ name: m.name, phone: m.phone }))
   })
 }
@@ -314,8 +337,25 @@ function onDate(e: any) {
   form.date = e.detail.value
 }
 
+function onStartTime(e: any) {
+  form.startTime = e.detail.value
+}
+
+function onEndTime(e: any) {
+  form.endTime = e.detail.value
+}
+
+function onEndDate(e: any) {
+  form.endDate = e.detail.value
+}
+
 function onGateScope(e: any) {
   gateIndex.value = Number(e.detail.value) || 0
+}
+
+function onCause(e: any) {
+  causeIndex.value = Number(e.detail.value) || 0
+  form.causeId = causes.value[causeIndex.value]?.id
 }
 
 function onArea(e: any) {
@@ -332,25 +372,7 @@ function toggleGate(id: number) {
   }
 }
 
-/** 被访人手机号 → 自动匹配被访人（失焦即查，避免每次输入都打接口） */
-async function lookupHost() {
-  const phone = form.visitPhone.trim()
-  if (!/^1\d{10}$/.test(phone)) {
-    hostName.value = ''
-    return
-  }
-  try {
-    const result = await lookupEmployee(phone)
-    hostName.value = result.matched
-      ? result.name + (result.deptName ? '（' + result.deptName + '）' : '')
-      : ''
-    if (!result.matched && result.message) {
-      showToast(result.message)
-    }
-  } catch {
-    hostName.value = ''
-  }
-}
+/** 被访人与被访人手机已按整改第 16 项移除：表单不再出现，也不回填 */
 
 function openPrivacy() {
   uni.navigateTo({ url: '/pages/visitor/privacy' })
@@ -363,13 +385,15 @@ function openSafety() {
 async function submit() {
   if (!agreed.value) return showToast('请先阅读并同意《隐私政策》')
   if (!form.date) return showToast('请选择来访日期')
-  // 被访人手机改为选填（C-83：不再由被访人审批）；填了才校验格式
-  if (form.visitPhone && !/^1\d{10}$/.test(form.visitPhone.trim())) {
-    return showToast('被访人手机号格式不正确')
+  if (!form.startTime || !form.endTime) return showToast('请选择开始时间与结束时间')
+  // 跨天预约：只有结束日期与来访日期同一天时，才要求结束时间晚于开始时间
+  const endDate = form.endDate || form.date
+  if (endDate < form.date) return showToast('结束日期不能早于来访日期')
+  if (endDate === form.date && form.endTime <= form.startTime) {
+    return showToast('结束时间需晚于开始时间')
   }
   if (!form.name) return showToast('请填写姓名')
   if (!/^1\d{10}$/.test(form.phone.trim())) return showToast('请填写正确的手机号')
-  if (!form.company.trim()) return showToast('请填写公司')
   // 身份证必填：访客只能刷身份证进门（不支持刷脸），没有证件号就到不了闸机
   const idCard = form.idCard.trim().toUpperCase()
   if (!idCard) return showToast('请填写身份证号（到闸机需刷身份证进门）')
@@ -381,6 +405,7 @@ async function submit() {
     return showToast('请至少选择一个门点')
   }
   if (areaOptions.value.length > 0 && !form.areaId) return showToast('请选择来访区域')
+  if (!form.causeId) return showToast('请选择来访事由')
 
   const useGates = gates.value.length > 1 && gateScope.value === 1
   submitting.value = true
@@ -388,17 +413,18 @@ async function submit() {
     // 首次预约要把 openid 带上，后端据此绑定访客档案，否则「我的预约」查不到自己的单
     const openid = await visitorOpenid()
     const result = await createAppointment({
-      visitPhone: form.visitPhone.trim() || undefined,
       visitorType: form.visitorType,
       purpose: form.purpose || undefined,
       remark: form.remark.trim() || undefined,
       areaId: form.areaId,
+      causeId: form.causeId,
       plateNo: form.plateNo || undefined,
-      company: form.company.trim(),
-      position: form.position || undefined,
-      period: form.period,
+      company: form.company.trim() || undefined,
       groupCount: mates.value.length > 0 ? mates.value.length + 1 : undefined,
       startDate: form.date,
+      startTime: form.startTime,
+      endTime: form.endTime,
+      endDate: form.endDate || undefined,
       gateScope: useGates ? 1 : gates.value.length === 1 ? 1 : 2,
       gateId: useGates ? selectedGateIds.value[0] : gates.value[0]?.id,
       gateIds: useGates ? selectedGateIds.value : undefined,
@@ -406,8 +432,7 @@ async function submit() {
         name: form.name.trim(),
         idCard,
         phone: form.phone.trim(),
-        company: form.company.trim(),
-        position: form.position || undefined
+        company: form.company.trim() || undefined
       },
       mates: mates.value.length > 0
         ? mates.value.map((m) => ({
@@ -420,7 +445,12 @@ async function submit() {
     })
     uni.setStorageSync('privacy_agreed', CONSENT_VERSION)
     saveLastForm()
-    await alert('预约单号：' + result.appointmentNo + '\n状态：' + result.statusText, '提交成功')
+    await alert(
+      '预约单号：' + result.appointmentNo + '\n状态：' + result.statusText +
+        '\n\n二维码需审批通过后生效，且仅在 ' + form.date + ' ' + form.startTime +
+        '—' + form.endTime + ' 内有效，时段外刷码不放行。',
+      '提交成功'
+    )
     uni.redirectTo({ url: '/pages/visitor/index' })
   } finally {
     submitting.value = false
@@ -446,6 +476,12 @@ onShow(async () => {
     const dict = await appDictOptions()
     applyVisitTypes((dict.VISITOR_TYPE ?? []).map((t) => t.name))
     areas.value = dict.AREA ?? []
+    causes.value = dict.CAUSE ?? []
+    if (form.causeId) {
+      const ci = causes.value.findIndex((c) => c.id === form.causeId)
+      causeIndex.value = ci
+      if (ci < 0) form.causeId = undefined
+    }
     // 回填上次选的区域：按 id 找回下标，区域被停用/删除时清空，避免提交非法值
     if (form.areaId) {
       const index = areas.value.findIndex((a) => a.id === form.areaId)
@@ -461,7 +497,7 @@ onShow(async () => {
 <style scoped>
 .page {
   min-height: 100vh;
-  background: #eef4fb;
+  background: #fdf3f2;
   padding-bottom: 60rpx;
 }
 
@@ -486,7 +522,7 @@ onShow(async () => {
   width: 20rpx;
   height: 20rpx;
   border-radius: 50%;
-  border: 4rpx solid #1565e8;
+  border: 4rpx solid #b3261e;
 }
 
 .row {
@@ -527,7 +563,7 @@ onShow(async () => {
 }
 
 .host {
-  color: #1565e8;
+  color: #b3261e;
 }
 
 .input {
@@ -537,44 +573,10 @@ onShow(async () => {
   color: #1f2329;
 }
 
-.period {
-  display: flex;
-  align-items: center;
-  gap: 52rpx;
-  padding: 30rpx 0;
-  border-bottom: 1rpx solid #f0f2f5;
-}
-
-.period-item {
-  display: flex;
-  align-items: center;
-  gap: 14rpx;
-}
-
-.radio {
-  width: 44rpx;
-  height: 44rpx;
-  border-radius: 50%;
-  border: 2rpx solid #cfd4dc;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.radio.checked {
-  background: #1565e8;
-  border-color: #1565e8;
-}
-
 .tick {
   color: #ffffff;
   font-size: 26rpx;
   line-height: 1;
-}
-
-.period-text {
-  font-size: 34rpx;
-  color: #1f2329;
 }
 
 .gate-list {
@@ -620,7 +622,7 @@ onShow(async () => {
 .mate-index {
   display: block;
   font-size: 30rpx;
-  color: #1565e8;
+  color: #b3261e;
   margin-bottom: 6rpx;
 }
 
@@ -674,8 +676,8 @@ onShow(async () => {
   justify-content: center;
 }
 .checkbox.checked {
-  background: #1565e8;
-  border-color: #1565e8;
+  background: #b3261e;
+  border-color: #b3261e;
 }
 .tick {
   color: #ffffff;
@@ -683,7 +685,7 @@ onShow(async () => {
   line-height: 1;
 }
 .consent-link {
-  color: #1565e8;
+  color: #b3261e;
 }
 
 /* 提交不做通栏 bar：圆角按钮居中，视觉更干净 */
@@ -693,7 +695,7 @@ onShow(async () => {
   line-height: 88rpx;
   margin: 40rpx auto 0;
   border-radius: 44rpx;
-  background: #1565e8;
+  background: #b3261e;
   color: #ffffff;
   font-size: 34rpx;
 }

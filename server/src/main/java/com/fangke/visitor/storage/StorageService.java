@@ -32,6 +32,14 @@ public interface StorageService {
     /** 校验对象是否存在（照片回调二次校验用）。 */
     boolean exists(String key);
 
+    /**
+     * 删除对象（员工物理删除时清理照片用）。
+     *
+     * <p>没配置存储或对象不存在时静默返回，调用方不必兜异常。
+     */
+    default void deleteObject(String key) {
+    }
+
     /** OSS 是否已完成配置；未配置时调用方应给出明确提示。 */
     boolean configured();
 

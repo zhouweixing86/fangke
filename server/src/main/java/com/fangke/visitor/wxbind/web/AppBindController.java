@@ -20,9 +20,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AppBindController {
 
     private final WxBindService wxBindService;
+    private final com.fangke.visitor.wxbind.service.DeptQrService deptQrService;
 
-    public AppBindController(WxBindService wxBindService) {
+    public AppBindController(WxBindService wxBindService,
+                             com.fangke.visitor.wxbind.service.DeptQrService deptQrService) {
         this.wxBindService = wxBindService;
+        this.deptQrService = deptQrService;
     }
 
     @GetMapping("/preview")
@@ -36,6 +39,26 @@ public class AppBindController {
     @PostMapping
     public ApiResponse<WxBindService.BindResult> bind(@RequestBody BindRequest request) {
         return ApiResponse.ok(wxBindService.bind(request.token(), request.wxCode(),
+                request.name(), request.phone()));
+    }
+
+    /* ---------------- 部门二维码（整改第 11 项） ---------------- */
+
+    /** 预览：小程序显示「即将绑定：物资管理」。 */
+    public record DeptPreview(String deptName, long bindCount) {
+    }
+
+    @GetMapping("/dept/preview")
+    public ApiResponse<DeptPreview> previewDept(@RequestParam String token) {
+        var row = deptQrService.requireByToken(token);
+        return ApiResponse.ok(new DeptPreview(row.deptName(), row.bindCount()));
+    }
+
+    /** 绑定部门身份：姓名为审批单「分管处领导」显示的名字（甲方 L9）。 */
+    @PostMapping("/dept")
+    public ApiResponse<com.fangke.visitor.wxbind.service.DeptQrService.DeptBindResult> bindDept(
+            @RequestBody BindRequest request) {
+        return ApiResponse.ok(deptQrService.bind(request.token(), request.wxCode(),
                 request.name(), request.phone()));
     }
 }

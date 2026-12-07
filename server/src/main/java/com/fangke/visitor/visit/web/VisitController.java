@@ -36,7 +36,8 @@ public class VisitController {
 
     private static final DateTimeFormatter DATETIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
-    public record DictRequest(String dictType, String name, Integer sort, Integer status, String remark) {
+    public record DictRequest(String dictType, String name, Integer sort, Integer status, String remark,
+                              Long deptId, /** 审批部门多选（来访事由） */ List<Long> deptIds) {
     }
 
     private final VisitService service;
@@ -56,14 +57,16 @@ public class VisitController {
     @PostMapping("/dict")
     @AuditLog(module = "VISIT", action = "CREATE_DICT")
     public ApiResponse<Map<String, Object>> createDict(@RequestBody DictRequest request) {
-        long id = service.createDict(request.dictType(), request.name(), request.sort(), request.remark());
+        long id = service.createDict(request.dictType(), request.name(), request.sort(), request.remark(),
+                request.deptIds() == null ? (request.deptId() == null ? List.of() : List.of(request.deptId())) : request.deptIds());
         return ApiResponse.ok(Map.of("id", id));
     }
 
     @PutMapping("/dict/{id}")
     @AuditLog(module = "VISIT", action = "UPDATE_DICT")
     public ApiResponse<Void> updateDict(@PathVariable Long id, @RequestBody DictRequest request) {
-        service.updateDict(id, request.name(), request.sort(), request.status(), request.remark());
+        service.updateDict(id, request.name(), request.sort(), request.status(), request.remark(),
+                request.deptIds() == null ? (request.deptId() == null ? List.of() : List.of(request.deptId())) : request.deptIds());
         return ApiResponse.ok();
     }
 
@@ -112,6 +115,7 @@ public class VisitController {
             @RequestParam(required = false) Integer status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) String cols,
             HttpServletResponse response) throws IOException {
         List<VisitRegister> rows = service.search(keyword, areaId, causeId, status, from, to, 1, 5000).getList();
         response.setContentType("text/csv;charset=UTF-8");
@@ -133,8 +137,7 @@ public class VisitController {
                     .append(csv(r.leaveTime() == null ? "" : DATETIME.format(r.leaveTime()))).append(',')
                     .append(csv(r.remark())).append("\r\n");
         }
-        response.getWriter().write(sb.toString());
-        response.getWriter().flush();
+        com.fangke.visitor.common.ExcelExport.write(response, "visit-register", sb.toString(), cols);
     }
 
     private String csv(String value) {

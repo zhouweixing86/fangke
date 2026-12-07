@@ -48,10 +48,12 @@ class DeptServiceTest {
     }
 
     @Test
-    @DisplayName("编码格式与名称必填")
+    @DisplayName("编码格式与名称必填：留空编码由后台生成")
     void validation() {
-        assertEquals(ErrorCode.PARAM_MISSING.code(),
-                assertThrows(BusinessException.class, () -> service.create(null, "某部", null, 0)).getCode());
+        // 整改第 3 项：界面不再填部门编码，留空时后台生成内部编码（仍唯一、仍可用于导入匹配）
+        long id = service.create(null, "某部", null, 0);
+        String generated = service.require(id).code();
+        assertTrue(generated.startsWith("D") && generated.length() == 5, "自动编码应形如 D0001");
         assertEquals(ErrorCode.PARAM_INVALID.code(),
                 assertThrows(BusinessException.class, () -> service.create("中文编码", "某部", null, 0)).getCode());
         assertEquals(ErrorCode.PARAM_MISSING.code(),
