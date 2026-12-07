@@ -105,18 +105,6 @@ public class JdbcDeptRepository implements DeptRepository {
         jdbc.update("UPDATE dept SET deleted_at = NOW(3) WHERE id = ? AND deleted_at IS NULL", id);
     }
 
-    /**
-     * 「删除历史」里的员工仍挂着 dept_id：部门删掉后，这些员工恢复在职时会指向不存在的部门。
-     * 界面人数不统计它们，但删除部门前要拦一下（2026-12-07）。
-     */
-    @Override
-    public long deletedEmployeeCount(Long deptId) {
-        Long count = jdbc.queryForObject(
-                "SELECT COUNT(1) FROM employee WHERE dept_id = ? AND deleted_at IS NOT NULL",
-                Long.class, deptId);
-        return count == null ? 0L : count;
-    }
-
     @Override
     public boolean existsCode(String code, Long excludeId) {
         Integer count = excludeId == null

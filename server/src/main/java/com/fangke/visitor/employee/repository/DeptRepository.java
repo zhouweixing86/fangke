@@ -39,16 +39,5 @@ public interface DeptRepository {
     /** 逻辑删除：历史员工记录仍能读到部门名，不做物理删除。 */
     void softDelete(Long id);
 
-    /**
-     * 该部门下**已软删除（「删除历史」里）**的员工数。
-     *
-     * <p>不计入 {@link Dept#employeeCount()} 的界面显示（那些人在「在职名单」里看不到），
-     * 但删除部门前要拦一下：历史员工仍挂着 dept_id，部门删掉后「恢复在职」会指向不存在的部门。
-     * 默认 0，测试替身可忽略。
-     */
-    default long deletedEmployeeCount(Long deptId) {
-        return 0L;
-    }
-
     boolean existsCode(String code, Long excludeId);
 }

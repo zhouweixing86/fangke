@@ -69,12 +69,6 @@ public class DeptService {
             throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED,
                     "该部门下还有 " + dept.employeeCount() + " 名员工，请先把员工调整到其他部门");
         }
-        // 「删除历史」里的员工仍挂着 dept_id：直接删部门会让这些人在恢复在职时指向不存在的部门
-        long history = deptRepository.deletedEmployeeCount(id);
-        if (history > 0) {
-            throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED,
-                    "该部门下还有 " + history + " 名员工在「删除历史」里，请先恢复并调走，或彻底删除后再删部门");
-        }
         boolean hasChild = deptRepository.findAll().stream()
                 .anyMatch(d -> id.equals(d.parentId()));
         if (hasChild) {

@@ -86,6 +86,11 @@ export interface EmployeeView {
   title: string
   /** 车牌号（主车，用于车闸相机下发） */
   plateNo: string
+  /** 明文手机号（管理端直接显示，2026-12-07 起不再脱敏） */
+  phone: string
+  /** 明文身份证号（管理端直接显示） */
+  idCard: string
+  /** 脱敏值（导出/日志口径，界面已不再使用） */
   phoneMask: string
   idCardMask: string
   status: number

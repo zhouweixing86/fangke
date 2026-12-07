@@ -7,7 +7,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 /**
- * 员工列表/详情返回体：证件号与手机号只出脱敏值（BR-D-008）。
+ * 员工列表/详情返回体。
+ *
+ * <p>手机号与身份证号同时给两份：{@code phoneMask}/{@code idCardMask} 脱敏值（对外/日志用），
+ * {@code phone}/{@code idCard} **明文**（管理端列表与编辑表单直接显示，2026-12-07 甲方要求）。
  */
 public record EmployeeView(
         Long id,
@@ -18,6 +21,10 @@ public record EmployeeView(
         String title,
         String phoneMask,
         String idCardMask,
+        /** 明文手机号（仅管理端可见；出口与导出同源） */
+        String phone,
+        /** 明文身份证号（仅管理端可见） */
+        String idCard,
         int status,
         String statusText,
         LocalDate validFrom,
@@ -32,7 +39,13 @@ public record EmployeeView(
 
     private static final DateTimeFormatter D = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
+    /** 只出脱敏值（无解密能力时用）。 */
     public static EmployeeView of(Employee e) {
+        return of(e, null, null);
+    }
+
+    /** 带明文手机号/身份证号。 */
+    public static EmployeeView of(Employee e, String phone, String idCard) {
         return new EmployeeView(
                 e.getId(),
                 e.getPersonNo(),
@@ -42,6 +55,8 @@ public record EmployeeView(
                 e.getTitle(),
                 e.getPhoneMask(),
                 e.getIdCardMask(),
+                phone == null ? "" : phone,
+                idCard == null ? "" : idCard,
                 e.getStatus(),
                 statusText(e.getStatus()),
                 e.getValidFrom(),

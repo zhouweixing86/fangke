@@ -89,21 +89,6 @@ class DeptServiceTest {
     }
 
     @Test
-    @DisplayName("部门人数只算在职档案：「删除历史」里的员工不计入，但仍会拦住删除部门")
-    void deletedEmployeesExcludedFromCountButBlockDelete() {
-        // 线上现象（2026-12-07）：部门管理显示「领导、客人 7 人」，但在职名单里 0 人，
-        // 那 7 人都躺在「删除历史」里。人数不该算它们，但部门也不能直接删。
-        repo.put(3L, "GUEST", "领导、客人", 0L, 3, 0).history(3L, 7);
-
-        assertEquals(0L, service.require(3L).employeeCount(), "已删员工不应计入部门人数");
-
-        BusinessException e = assertThrows(BusinessException.class, () -> service.delete(3L));
-        assertEquals(ErrorCode.STATUS_NOT_ALLOWED.code(), e.getCode());
-        assertTrue(e.getMessage().contains("7"), e.getMessage());
-        assertTrue(e.getMessage().contains("删除历史"), e.getMessage());
-    }
-
-    @Test
     @DisplayName("空部门可删除，删除后不再出现在列表里")
     void deleteEmptyDept() {
         service.delete(2L);

@@ -66,7 +66,7 @@ public class EmployeeController {
 
     @GetMapping("/{id}")
     public ApiResponse<EmployeeView> detail(@PathVariable Long id) {
-        return ApiResponse.ok(EmployeeView.of(service.get(id)));
+        return ApiResponse.ok(service.view(id));
     }
 
     @PostMapping
@@ -75,7 +75,7 @@ public class EmployeeController {
         var employee = service.create(request, uid(http));
         // 入职即下发：建授权 + 推名单（失败只记日志，不回滚档案）
         dispatchService.syncQuietly(employee);
-        return ApiResponse.ok(EmployeeView.of(employee));
+        return ApiResponse.ok(service.toView(employee));
     }
 
     @PutMapping("/{id}")
@@ -85,7 +85,7 @@ public class EmployeeController {
                                             HttpServletRequest http) {
         var employee = service.update(id, request, uid(http));
         dispatchService.syncQuietly(employee);
-        return ApiResponse.ok(EmployeeView.of(employee));
+        return ApiResponse.ok(service.toView(employee));
     }
 
     /** 停用（不物理删除），同时取消其通行资格（BR-E-007）。 */
@@ -126,7 +126,7 @@ public class EmployeeController {
     public ApiResponse<EmployeeView> enable(@PathVariable Long id, HttpServletRequest http) {
         var employee = service.enable(id, uid(http));
         dispatchService.syncQuietly(employee);
-        return ApiResponse.ok(EmployeeView.of(employee));
+        return ApiResponse.ok(service.toView(employee));
     }
 
     /** 手动同步单个员工名单（排查"员工刷不开"时用）。 */

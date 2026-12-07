@@ -201,7 +201,7 @@ public class EmployeeService {
         List<Employee> rows = repository.searchDeleted(keyword, deptId,
                 (safePage - 1) * safeSize, safeSize);
         long total = repository.countDeleted(keyword, deptId);
-        return PageResult.of(total, safePage, safeSize, rows.stream().map(EmployeeView::of).toList());
+        return PageResult.of(total, safePage, safeSize, rows.stream().map(this::toView).toList());
     }
 
     /**
@@ -222,7 +222,10 @@ public class EmployeeService {
     }
 
     /**
-     * 从删除历史恢复在职：部门和岗位可能已变，允许重新选择（非必填，不传则沿用原值）。
+     * 从删除历史恢复在职：部门和岗位可能已变，允许重新选择（不传则沿用原值）。
+     *
+     * <p><b>原部门已被删除时不能用原值</b>：此时必须由界面重新指定部门（甲方 2026-12-07 口径），
+     * 否则恢复出来的人会挂在一个不存在的部门上。
      */
     @Transactional
     public Employee restore(Long id, Long deptId, String title, Long operatorId) {
@@ -232,6 +235,10 @@ public class EmployeeService {
         }
         if (deptId != null) {
             requireDept(deptId);
+        } else if (employee.getDeptId() != null
+                && deptRepository.findById(employee.getDeptId()).isEmpty()) {
+            throw new BusinessException(ErrorCode.PARAM_MISSING,
+                    "「" + employee.getName() + "」原部门已不存在，请重新指定部门后再恢复");
         }
         if (!repository.restore(id, deptId, trimToNull(title))) {
             throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED, "恢复失败，请刷新后重试");
@@ -248,13 +255,26 @@ public class EmployeeService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID, "员工不存在：" + id));
     }
 
+    /**
+     * 列表/详情返回体：**带明文手机号与身份证号**（2026-12-07 甲方要求管理端直接显示明文，
+     * 不再脱敏、也不再用「留空表示不修改」的交互）。
+     */
+    public EmployeeView toView(Employee e) {
+        return EmployeeView.of(e, plainOf(e.getPhoneEnc()), plainOf(e.getIdCardEnc()));
+    }
+
+    /** 单个员工详情（含明文）。 */
+    public EmployeeView view(Long id) {
+        return toView(get(id));
+    }
+
     /** 有部门筛选时按部门过滤（管理端员工管理页面）。 */
     public PageResult<EmployeeView> list(String keyword, Integer status, Long deptId, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 100);
         List<Employee> rows = repository.search(keyword, status, deptId, (safePage - 1) * safeSize, safeSize);
         long total = repository.count(keyword, status, deptId);
-        return PageResult.of(total, safePage, safeSize, rows.stream().map(EmployeeView::of).toList());
+        return PageResult.of(total, safePage, safeSize, rows.stream().map(this::toView).toList());
     }
 
     /* ---------------- 照片 ---------------- */

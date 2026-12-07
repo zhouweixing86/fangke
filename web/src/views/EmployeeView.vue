@@ -51,8 +51,8 @@
         <template #default="{ row }">{{ row.plateNo || '-' }}</template>
       </el-table-column>
       <el-table-column prop="title" label="岗位" width="110"  sortable />
-      <el-table-column prop="phoneMask" label="手机号" width="130"  sortable />
-      <el-table-column prop="idCardMask" label="身份证" width="180"  sortable />
+      <el-table-column prop="phone" label="手机号" width="130"  sortable />
+      <el-table-column prop="idCard" label="身份证" width="190"  sortable />
       <el-table-column v-if="activeTab === 'deleted'" prop="deletedAt" label="删除时间" width="170" />
       <el-table-column v-if="activeTab === 'active'" label="有效期" width="200">
         <template #default="{ row }">
@@ -118,10 +118,10 @@
           <el-input v-model="form.plateNo" maxlength="16" placeholder="如 京A12345" />
         </el-form-item>
         <el-form-item label="手机号" prop="phone">
-          <el-input v-model="form.phone" placeholder="11 位手机号，留空表示不修改" />
+          <el-input v-model="form.phone" maxlength="11" placeholder="11 位手机号" />
         </el-form-item>
         <el-form-item label="身份证号" prop="idCard">
-          <el-input v-model="form.idCard" placeholder="18 位，留空表示不修改" />
+          <el-input v-model="form.idCard" maxlength="18" placeholder="18 位身份证号" />
         </el-form-item>
         <el-form-item label="有效期">
           <div class="date-range">
@@ -170,13 +170,16 @@
     </el-dialog>
 
     <el-dialog v-model="restoreVisible" title="恢复在职" width="480px">
-      <el-alert type="info" :closable="false" show-icon
+      <el-alert v-if="restoreNeedsDept" type="warning" :closable="false" show-icon
+        title="原部门已被删除，必须重新选择部门后才能恢复。"
+        style="margin-bottom: 12px" />
+      <el-alert v-else type="info" :closable="false" show-icon
         title="部门与岗位可能已经变化，可以在这里重新选择；不选则沿用删除前的原值。"
         style="margin-bottom: 12px" />
       <el-form label-width="80px">
-        <el-form-item label="部门">
-          <el-select v-model="restoreForm.deptId" clearable filterable placeholder="沿用原部门"
-            style="width: 100%">
+        <el-form-item label="部门" :required="restoreNeedsDept">
+          <el-select v-model="restoreForm.deptId" clearable filterable style="width: 100%"
+            :placeholder="restoreNeedsDept ? '原部门已不存在，请选择新的部门' : '沿用原部门'">
             <el-option v-for="d in depts" :key="d.id" :label="d.name" :value="d.id" />
           </el-select>
         </el-form-item>
@@ -336,8 +339,9 @@ async function openEdit(row: EmployeeView) {
     deptId: row.deptId,
     title: row.title,
     plateNo: row.plateNo,
-    phone: '',
-    idCard: '',
+    // 2026-12-07：直接回填明文，不再「留空表示不修改」
+    phone: row.phone || '',
+    idCard: row.idCard || '',
     remark: row.remark
   })
   validFrom.value = row.validFrom || null
@@ -567,6 +571,8 @@ const restoreForm = reactive<{ deptId: number | undefined; title: string }>({
   deptId: undefined,
   title: ''
 })
+/** 目标员工里有人的原部门已被删除 → 必须重新指定部门 */
+const restoreNeedsDept = ref(false)
 
 function openRestore(rowsArg?: EmployeeView[]) {
   restoreTargets.value = rowsArg && rowsArg.length ? rowsArg : selected.value
@@ -574,14 +580,22 @@ function openRestore(rowsArg?: EmployeeView[]) {
     ElMessage.warning('请先勾选要恢复的员工')
     return
   }
-  // 单条恢复时用该员工原来的部门/岗位做默认值，批量时不预填避免误改
+  const deptIds = new Set(depts.value.map((d) => d.id))
+  // 原部门被删掉的，恢复时必须重新指定（后端同样会拦）
+  const missing = restoreTargets.value.some((r) => r.deptId != null && !deptIds.has(r.deptId))
+  restoreNeedsDept.value = missing
+  // 单条恢复时用该员工原来的部门/岗位做默认值，批量时不预填避免误改；原部门已删则不预填
   const only = restoreTargets.value.length === 1 ? restoreTargets.value[0] : null
-  restoreForm.deptId = only?.deptId ?? undefined
+  restoreForm.deptId = missing ? undefined : only?.deptId ?? undefined
   restoreForm.title = only?.title || ''
   restoreVisible.value = true
 }
 
 async function doRestore() {
+  if (restoreNeedsDept.value && !restoreForm.deptId) {
+    ElMessage.warning('原部门已被删除，请先选择新的部门')
+    return
+  }
   restoring.value = true
   try {
     const result = await batchRestoreEmployees(

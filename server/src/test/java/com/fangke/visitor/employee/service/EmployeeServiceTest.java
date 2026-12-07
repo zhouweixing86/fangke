@@ -133,6 +133,34 @@ class EmployeeServiceTest {
                     .filter(e -> e.getValidTo() != null && !e.getValidTo().isAfter(deadline))
                     .toList();
         }
+
+        @Override
+        public boolean softDelete(Long id) {
+            Employee e = store.get(id);
+            if (e == null || e.getDeletedAt() != null) {
+                return false;
+            }
+            e.setDeletedAt(java.time.LocalDateTime.now());
+            e.setStatus(Employee.STATUS_DISABLED);
+            return true;
+        }
+
+        @Override
+        public boolean restore(Long id, Long deptId, String title) {
+            Employee e = store.get(id);
+            if (e == null || e.getDeletedAt() == null) {
+                return false;
+            }
+            e.setDeletedAt(null);
+            e.setStatus(Employee.STATUS_ACTIVE);
+            if (deptId != null) {
+                e.setDeptId(deptId);
+            }
+            if (title != null) {
+                e.setTitle(title);
+            }
+            return true;
+        }
     }
 
     static class InMemoryFaceRepository implements EmployeeFaceRepository {
@@ -168,7 +196,8 @@ class EmployeeServiceTest {
 
     static class FakeDeptRepository implements DeptRepository {
         private final InMemoryDeptRepository delegate = new InMemoryDeptRepository()
-                .put(1L, "IT", "信息部", 0L, 1, 0);
+                .put(1L, "IT", "信息部", 0L, 1, 0)
+                .put(2L, "FIN", "财务部", 0L, 2, 0);
 
         @Override
         public List<Dept> findAll() {
@@ -255,6 +284,7 @@ class EmployeeServiceTest {
     private InMemoryEmployeeRepository repo;
     private InMemoryFaceRepository faceRepo;
     private FakeStorage storage;
+    private FakeDeptRepository deptRepo;
     private EmployeeService service;
 
     @BeforeEach
@@ -262,10 +292,11 @@ class EmployeeServiceTest {
         repo = new InMemoryEmployeeRepository();
         faceRepo = new InMemoryFaceRepository();
         storage = new FakeStorage();
+        deptRepo = new FakeDeptRepository();
         AppProperties props = new AppProperties();
         props.getCrypto().setAesKey("unit-aes");
         props.getCrypto().setHmacKey("unit-hmac");
-        service = new EmployeeService(repo, faceRepo, new FakeDeptRepository(),
+        service = new EmployeeService(repo, faceRepo, deptRepo,
                 new CryptoService(props), storage, new PhotoValidator());
     }
 
@@ -300,6 +331,35 @@ class EmployeeServiceTest {
         assertEquals(64, e.getPhoneHmac().length());
         assertEquals(Employee.STATUS_ACTIVE, e.getStatus());
         assertNull(e.getPhonePlain(), "明文不应残留在实体里");
+    }
+
+    @Test
+    @DisplayName("管理端视图：手机号与身份证号直接返回明文（列表与编辑表单都用它）")
+    void viewExposesPlaintext() {
+        Employee e = service.create(request("000123", VALID_PHONE, VALID_ID_CARD), 1L);
+
+        var view = service.view(e.getId());
+        assertEquals(VALID_PHONE, view.phone());
+        assertEquals(VALID_ID_CARD, view.idCard());
+        assertEquals("138****8000", view.phoneMask(), "脱敏值仍然保留，导出/日志照旧");
+    }
+
+    @Test
+    @DisplayName("恢复在职：原部门已被删除时必须重新指定部门")
+    void restoreRequiresDeptWhenOriginalDeptDeleted() {
+        Employee e = service.create(request("000123", VALID_PHONE, VALID_ID_CARD), 1L);
+        service.softDelete(e.getId(), 1L);
+        deptRepo.softDelete(1L); // 该员工原来的部门被删掉了
+
+        BusinessException ex = assertThrows(BusinessException.class,
+                () -> service.restore(e.getId(), null, null, 1L));
+        assertEquals(ErrorCode.PARAM_MISSING.code(), ex.getCode());
+        assertTrue(ex.getMessage().contains("重新指定部门"), ex.getMessage());
+
+        // 重新指定一个存在的部门即可恢复
+        Employee restored = service.restore(e.getId(), 2L, null, 1L);
+        assertEquals(2L, restored.getDeptId());
+        assertNull(restored.getDeletedAt());
     }
 
     @Test
@@ -411,17 +471,18 @@ class EmployeeServiceTest {
     }
 
     @Test
-    @DisplayName("列表只返回脱敏值；无照片时 canPassByFace=false")
-    void listIsMasked() {
+    @DisplayName("列表返回明文手机号/身份证号（2026-12-07 甲方要求不脱敏）；无照片时 canPassByFace=false")
+    void listReturnsPlaintext() {
         service.create(request("000133", VALID_PHONE, VALID_ID_CARD), 1L);
         PageResult<EmployeeView> page = service.list(null, null, 1, 20);
 
         assertEquals(1, page.getTotal());
         EmployeeView view = page.getList().get(0);
-        assertEquals("138****8000", view.phoneMask());
+        assertEquals(VALID_PHONE, view.phone());
+        assertEquals(VALID_ID_CARD, view.idCard());
+        assertEquals("138****8000", view.phoneMask(), "脱敏值仍保留给出日志/导出口径");
         assertEquals("110101********4477", view.idCardMask());
         assertFalse(view.canPassByFace());
-        assertFalse(view.toString().contains(VALID_ID_CARD), "返回体不能含完整证件号");
     }
 
     @Test
