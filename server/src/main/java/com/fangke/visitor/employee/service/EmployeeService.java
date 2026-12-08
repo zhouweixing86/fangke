@@ -173,6 +173,12 @@ public class EmployeeService {
     @Transactional
     public void purge(Long id, Long operatorId) {
         Employee employee = getIncludingDeleted(id);
+        if (employee.getDeletedAt() == null) {
+            // 只允许从「删除历史」里彻底删除：在职员工的详情接口查不到软删记录，
+            // 直接走这里会把在职档案连照片一起抹掉，等于绕过停用/撤销授权的流程。
+            throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED,
+                    "「" + employee.getName() + "」还在「在职名单」里，请先删除（进「删除历史」）再彻底删除");
+        }
         for (EmployeeFace face : faceRepository.listByEmployee(id)) {
             if (face.ossKey() != null) {
                 storage.deleteObject(face.ossKey());

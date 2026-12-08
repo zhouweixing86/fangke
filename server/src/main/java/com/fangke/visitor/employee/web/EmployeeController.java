@@ -109,7 +109,9 @@ public class EmployeeController {
     @DeleteMapping("/{id}/permanent")
     @AuditLog(module = "EMPLOYEE", action = "DELETE")
     public ApiResponse<Void> purge(@PathVariable Long id, HttpServletRequest http) {
-        var employee = service.get(id);
+        // 彻底删除只针对「删除历史」里的员工：软删过的档案用 get() 查不到（带 deleted_at IS NULL），
+        // 以前这里直接 get() 会报「员工不存在：254」，现场以为是数据坏了。
+        var employee = service.getIncludingDeleted(id);
         try {
             dispatchService.revoke(employee, uid(http));
         } catch (Exception e) {

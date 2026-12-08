@@ -146,6 +146,11 @@ class EmployeeServiceTest {
         }
 
         @Override
+        public void hardDelete(Long id) {
+            store.remove(id);
+        }
+
+        @Override
         public boolean restore(Long id, Long deptId, String title) {
             Employee e = store.get(id);
             if (e == null || e.getDeletedAt() == null) {
@@ -533,5 +538,27 @@ class EmployeeServiceTest {
         assertNotEquals(a.getPersonNo(), b.getPersonNo(), "不同工号必须拿到不同人员编号");
         assertTrue(a.getPersonNo().matches("E\\d{6}"));
         assertTrue(b.getPersonNo().matches("E\\d{6}"));
+    }
+
+    @Test
+    @DisplayName("彻底删除只对「删除历史」里的员工开放，在职员工必须先删除，不能绕过停用/撤权流程")
+    void purgeRequiresDeleted() {
+        Employee e = service.create(request("000301", VALID_PHONE, VALID_ID_CARD), 1L);
+
+        BusinessException err = assertThrows(BusinessException.class, () -> service.purge(e.getId(), 1L));
+        assertEquals(ErrorCode.STATUS_NOT_ALLOWED.code(), err.getCode());
+        assertTrue(err.getMessage().contains("在职名单"), err.getMessage());
+        assertNotNull(repo.store.get(e.getId()), "在职档案不能被抹掉");
+    }
+
+    @Test
+    @DisplayName("删除历史里的员工可以彻底删除（软删之后才允许）")
+    void purgeRemovesDeletedEmployee() {
+        Employee e = service.create(request("000302", VALID_PHONE, VALID_ID_CARD), 1L);
+        service.softDelete(e.getId(), 1L);
+
+        service.purge(e.getId(), 1L);
+
+        assertNull(repo.store.get(e.getId()));
     }
 }
