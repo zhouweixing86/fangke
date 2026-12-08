@@ -278,7 +278,8 @@ Invoke-WebRequest -Uri 'http://<ip>/Signalway.fcgi?命令' -Method Post -Body ([
 | 手动「全量对齐」 | 对齐后状态没更新，下一轮定时任务又推一遍 | 对齐时同步写对账状态、并清掉清单外的车牌状态 |
 | `vehicle_mqtt_log` 无保留期 | 长期堆积 | 纳入每日保留期清理（默认 30 天，`fangke.job.vehicle-mqtt-log-retention-days`） |
 | 相机拒绝下行（`errCode=1`）只写日志表 | 巡检时容易漏 | 同时 `WARN` 到服务器日志（带 `errInfo`） |
-| 相机回 `errCode=1`（实测出现过 `White name list process busy.`） | 那条名单**实际没生效**，但平台以为已下发 → 现场可能开不了门 | 收到失败回执就清空该设备的对账状态，下一轮定时任务整体重推（20 秒内自愈） |
+| 相机回 `errCode=1`（实测出现过 `White name list process busy.`） | 那条名单**实际没生效**，但平台以为已下发 → 现场可能开不了门 | 收到失败回执**只回滚这条回执对应的车牌**（靠唯一 `requestId` 反查），下一轮定时任务只补这几条。**不要再整表清空**：2026-12-08 出口相机就是因为「整表清空 + 20 秒后整批重推 14 条」互相打爆，相机一直回 busy，一天 5900+ 次拒绝、列表长期显示 0 辆（见 C-168） |
+| 一次对齐里十几条 `AddCarInfo` 挨着发 | 相机白名单是**串行**处理的，后续报文回 `White name list process busy.` | 逐条下发之间留间隔（`fangke.vehicle.mqtt.send-interval-ms`，默认 800ms），14 条约 11 秒推完 |
 
 ### 11.3 业务一致性
 

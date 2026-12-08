@@ -58,6 +58,22 @@ public class VehicleMqttService {
     /** 心跳刷新在线状态的限流（SN → 最近一次刷新时间戳）。 */
     private final Map<String, Long> lastTouch = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /**
+     * 下行 {@code requestId} 单调递增。
+     *
+     * <p>一次全量对齐要在几十毫秒里发十几条报文，纯 {@code System.currentTimeMillis()} 会重号，
+     * 回执就分不清是哪条车牌被拒了（协议回执不带车牌）。
+     */
+    private static final java.util.concurrent.atomic.AtomicLong REQUEST_SEQ =
+            new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis() * 1000L);
+
+    /** 已发出、还没回执的白名单下行：{@code 设备SN|requestId} → 这批影响的车辆牌。 */
+    private final Map<String, PendingOp> pendingOps = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long PENDING_TTL_MS = 10 * 60_000L;
+
+    private record PendingOp(String deviceSn, List<String> plates, boolean add, long at) {
+    }
+
     /** 相机标准协议版本号（实测上行固定 1.0.1）。 */
     private static final String PROTOCOL_VERSION = "1.0.1";
     private static final String PROTOCOL_SUFFIX =
@@ -194,24 +210,80 @@ public class VehicleMqttService {
     private String sendAdd(String deviceSn, String plate, LocalDateTime begin, LocalDateTime end) {
         plate = VehicleAccessService.normalize(plate);
         String template = template(props.getVehicle().getMqtt().getAddTemplate(), DEFAULT_ADD);
-        String payload = fill(template, envelopeValues(deviceSn, Map.of(
+        Map<String, String> values = envelopeValues(deviceSn, Map.of(
                 "plate", plate,
                 "type", String.valueOf(props.getVehicle().getMqtt().getPlateType()),
                 "begin", DATETIME.format(begin),
                 "end", DATETIME.format(end),
-                "endDate", DATE.format(end))));
+                "endDate", DATE.format(end)));
+        String payload = fill(template, values);
         gateway.publish(deviceSn, payload);
         logRepository.save("DOWN", deviceSn, topicOf(deviceSn), payload, "下发/更新车牌 " + plate);
+        rememberPendingOp(deviceSn, List.of(plate), true, values.get("requestId"));
         return payload;
     }
+
+    /** 记下「哪条 requestId 影响了哪些车牌」，失败回执靠它只回滚这一批，不清整表。 */
+    private void rememberPendingOp(String deviceSn, List<String> plates, boolean add, String requestId) {
+        if (requestId == null || requestId.isBlank() || plates.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (pendingOps.size() > 5000) {
+            pendingOps.values().removeIf(v -> now - v.at() > PENDING_TTL_MS);
+        }
+        pendingOps.put(pendingKey(deviceSn, requestId), new PendingOp(deviceSn, List.copyOf(plates), add, now));
+    }
+
+    private static String pendingKey(String deviceSn, String requestId) {
+        return deviceSn + "|" + requestId;
+    }
+
+    /** 相机处理白名单是串行的：逐条下发之间留一点间隔，避免「White name list process busy」。 */
+    private void pauseBetweenSends() {
+        int interval = props.getVehicle().getMqtt().getSendIntervalMs();
+        if (interval <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(interval);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * 失败回执：只回滚这条回执影响的那些车牌。
+     *
+     * <p>新增被拒 → 删掉对账状态，下一轮重推；删除被拒 → 写一个「待删」指纹，
+     * 下一轮对账发现它不在期望清单里会再发一次 {@code DeleteCarInfo}。
+     */
+    private void rollback(PendingOp pending, String reason) {
+        try {
+            for (String plate : pending.plates()) {
+                if (pending.add()) {
+                    stateRepository.remove(pending.deviceSn(), plate);
+                } else {
+                    stateRepository.upsert(pending.deviceSn(), plate, "PENDING_DELETE");
+                }
+            }
+            log.warn("设备 {} 的车牌 {} 被拒（{}），只回滚这一批，下一轮自动重推",
+                    pending.deviceSn(), String.join(",", pending.plates()), reason);
+        } catch (Exception e) {
+            log.warn("回滚车牌对账状态失败 device={}：{}", pending.deviceSn(), e.getMessage());
+        }
+    }
+
 
     /** 只负责发 `DeleteCarInfo` + 留痕。 */
     private String sendDelete(String deviceSn, String plate) {
         plate = VehicleAccessService.normalize(plate);
         String template = template(props.getVehicle().getMqtt().getDeleteTemplate(), DEFAULT_DELETE);
-        String payload = fill(template, envelopeValues(deviceSn, Map.of("plate", plate)));
+        Map<String, String> values = envelopeValues(deviceSn, Map.of("plate", plate));
+        String payload = fill(template, values);
         gateway.publish(deviceSn, payload);
         logRepository.save("DOWN", deviceSn, topicOf(deviceSn), payload, "删除车牌 " + plate);
+        rememberPendingOp(deviceSn, List.of(plate), false, values.get("requestId"));
         return payload;
     }
 
@@ -224,9 +296,12 @@ public class VehicleMqttService {
                     plate.validTo() == null ? LocalDateTime.now().plusYears(10) : plate.validTo()));
         }
         String template = template(props.getVehicle().getMqtt().getImportTemplate(), DEFAULT_IMPORT);
-        String payload = fill(template, envelopeValues(deviceSn, Map.of("items", String.join(",", items))));
+        Map<String, String> values = envelopeValues(deviceSn, Map.of("items", String.join(",", items)));
+        String payload = fill(template, values);
         gateway.publish(deviceSn, payload);
         logRepository.save("DOWN", deviceSn, topicOf(deviceSn), payload, "全量下发 " + plates.size() + " 条车牌");
+        rememberPendingOp(deviceSn,
+                plates.stream().map(PlatePayload::plateNo).toList(), true, values.get("requestId"));
         // 同步更新对账状态：手动「全量对齐」之后，定时任务不应再把这批车牌重复推一遍；
         // 清单里没有的车牌把状态清掉，下一轮定时任务会补一条 DeleteCarInfo。
         Set<String> desired = new LinkedHashSet<>();
@@ -444,6 +519,7 @@ public class VehicleMqttService {
         int removed = 0;
         int unchanged = 0;
         Set<String> desiredPlates = new LinkedHashSet<>();
+        boolean firstSend = true;
         for (PlatePayload plate : desired) {
             desiredPlates.add(plate.plateNo());
             String fingerprint = fingerprint(plate);
@@ -455,6 +531,10 @@ public class VehicleMqttService {
             // 没写有效期的（员工长期车）给 10 年，别按「明天到期」下发
             LocalDateTime end = plate.validTo() == null
                     ? LocalDateTime.now().plusYears(10) : plate.validTo();
+            if (!firstSend) {
+                pauseBetweenSends();
+            }
+            firstSend = false;
             sendAdd(deviceSn, plate.plateNo(),
                     plate.validFrom() == null ? LocalDateTime.now() : plate.validFrom(), end);
             stateRepository.upsert(deviceSn, plate.plateNo(), fingerprint);
@@ -466,6 +546,10 @@ public class VehicleMqttService {
         }
         for (String plate : existing.keySet()) {
             if (!desiredPlates.contains(plate)) {
+                if (!firstSend) {
+                    pauseBetweenSends();
+                }
+                firstSend = false;
                 sendDelete(deviceSn, plate);
                 stateRepository.remove(deviceSn, plate);
                 removed++;
@@ -538,19 +622,24 @@ public class VehicleMqttService {
             });
         } else if (plate == null) {
             message = describeWithoutPlate(command, payload);
-            if (message.startsWith("下行回执：失败")) {
-                // 相机拒绝了下行（如固件不支持该命令 / "White name list process busy."）：
-                // 除了日志表与服务器日志，还要把该设备的对账状态清掉，下一轮定时任务整体重推，
-                // 否则会「以为已下发」，现场名单少一条就打不开门。
-                log.warn("车闸下行被相机拒绝 device={} {} raw={}", deviceSn, message, payload);
-                sideChannel.submit(() -> {
-                    try {
-                        stateRepository.removeDevice(deviceSn);
-                        log.warn("设备 {} 下行被拒，已清空对账状态，下一轮自动重推", deviceSn);
-                    } catch (Exception e) {
-                        log.warn("清理对账状态失败 device={}：{}", deviceSn, e.getMessage());
+            if (message.startsWith("下行回执：")) {
+                String requestId = extractText(payload, "requestId");
+                PendingOp pending = requestId == null ? null : pendingOps.remove(pendingKey(deviceSn, requestId));
+                if (message.startsWith("下行回执：失败")) {
+                    // 相机拒绝了下行（如固件不支持该命令 / "White name list process busy."）：
+                    // 只回滚「这条回执对应的车牌」，下一轮定时任务把它们当「没下发」重推。
+                    // 不能像以前那样整表清空——一台相机一个 busy 就把 14 条全清掉，
+                    // 下一轮又整批灌回去，相机继续 busy，形成永远收敛不了的重推风暴
+                    // （现场 2026-12-08 出口相机就这样，累计 5000+ 次拒绝、列表一直 0 辆）。
+                    log.warn("车闸下行被相机拒绝 device={} {} raw={}", deviceSn, message, payload);
+                    if (pending == null) {
+                        log.warn("设备 {} 失败回执没有对应的车牌记录（requestId={}），不回滚整表", deviceSn, requestId);
+                    } else {
+                        final PendingOp target = pending;
+                        final String reason = message;
+                        sideChannel.submit(() -> rollback(target, reason));
                     }
-                });
+                }
             }
         } else {
             try {
@@ -860,7 +949,7 @@ public class VehicleMqttService {
     private static Map<String, String> envelopeValues(String deviceSn, Map<String, String> values) {
         Map<String, String> all = new LinkedHashMap<>(values);
         all.put("sn", deviceSn);
-        all.put("requestId", String.valueOf(System.currentTimeMillis()));
+        all.put("requestId", String.valueOf(REQUEST_SEQ.incrementAndGet()));
         all.put("time", DATETIME.format(LocalDateTime.now()));
         return all;
     }

@@ -865,6 +865,15 @@ public class AppProperties {
             private int bcarTiming = 2;
 
             /**
+             * 逐条下发车牌之间的间隔（毫秒）。
+             *
+             * <p>相机白名单是**串行处理**的：一瞬间灌 14 条 {@code AddCarInfo}，它只处理得过来前几条，
+             * 其余回 {@code errCode=1 White name list process busy.}（现场 2026-12-08 出口相机就是这样，
+             * 一号闸 14 条全部被拒、列表一直显示 0 辆）。间隔一点让它跟得上。
+             */
+            private int sendIntervalMs = 800;
+
+            /**
              * 图片上传方式：true = 让相机把抓拍图以 BASE64 走 MQTT 回传（平台自己存，不依赖云 OSS）；
              * false = 由相机传阿里云 OSS（出厂行为，桶多半不可用）。
              */
@@ -908,6 +917,14 @@ public class AppProperties {
 
             public void setBcarTiming(int bcarTiming) {
                 this.bcarTiming = bcarTiming;
+            }
+
+            public int getSendIntervalMs() {
+                return sendIntervalMs;
+            }
+
+            public void setSendIntervalMs(int sendIntervalMs) {
+                this.sendIntervalMs = sendIntervalMs;
             }
 
             public boolean isEnabled() {

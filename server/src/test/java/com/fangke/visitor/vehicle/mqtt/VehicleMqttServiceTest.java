@@ -59,7 +59,10 @@ class VehicleMqttServiceTest {
         stateRepository = mock(VehicleMqttPlateStateRepository.class);
         when(plateService.snapshot(any())).thenReturn(List.of());
         when(stateRepository.fingerprints(any())).thenReturn(new java.util.LinkedHashMap<>());
-        service = new VehicleMqttService(new AppProperties(), gateway, logRepository, accessService,
+        AppProperties props = new AppProperties();
+        // 测试里不需要为「给相机留处理时间」的间隔白等
+        props.getVehicle().getMqtt().setSendIntervalMs(0);
+        service = new VehicleMqttService(props, gateway, logRepository, accessService,
                 deviceService, plateService, stateRepository);
     }
 
@@ -330,16 +333,37 @@ class VehicleMqttServiceTest {
     }
 
     @Test
-    @DisplayName("相机拒绝下行（errCode=1）时清空对账状态，下一轮会整体重推")
-    void failedAckDropsPlateState() {
-        String nack = "{\"command\":\"DeleteCarInfo\",\"data\":\"{\\\"errCode\\\":1,\\\"errInfo\\\":\\\"White name list process busy.\\\"}\","
-                + "\"requestId\":\"9\",\"sn\":\"" + SN + "\",\"time\":\"2026-11-26 02:01:37\",\"version\":\"1.0.1\"}";
+    @DisplayName("相机拒绝下发时只回滚这条车牌的对账状态（不再整表清空，避免重推风暴）")
+    void failedAckRollsBackOnlyThatPlate() throws Exception {
+        service.addPlate(SN, "苏A1",
+                LocalDateTime.of(2026, 11, 26, 0, 0), LocalDateTime.of(2026, 12, 31, 23, 59));
+        ArgumentCaptor<String> down = ArgumentCaptor.forClass(String.class);
+        verify(gateway).publish(eq(SN), down.capture());
+        String requestId = MAPPER.readTree(down.getValue()).path("requestId").asText();
+        org.mockito.Mockito.clearInvocations(stateRepository);
+
+        String nack = "{\"command\":\"AddCarInfo\",\"data\":\"{\\\"errCode\\\":1,\\\"errInfo\\\":\\\"White name list process busy.\\\"}\","
+                + "\"requestId\":\"" + requestId + "\",\"sn\":\"" + SN
+                + "\",\"time\":\"2026-11-26 02:01:37\",\"version\":\"1.0.1\"}";
         service.onUpload("upload/" + SN, nack);
 
-        verify(stateRepository, timeout(3000)).removeDevice(SN);
+        verify(stateRepository, timeout(3000)).remove(SN, "苏A1");
+        verify(stateRepository, never()).removeDevice(SN);
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
         verify(logRepository).save(eq("UP"), eq(SN), eq("upload/" + SN), eq(nack), message.capture());
         assertTrue(message.getValue().contains("失败"), message.getValue());
         assertTrue(message.getValue().contains("White name list process busy"), message.getValue());
+    }
+
+    @Test
+    @DisplayName("对不上 requestId 的失败回执不动对账状态（更不清整表）")
+    void unmatchedFailedAckKeepsState() {
+        String nack = "{\"command\":\"AddCarInfo\",\"data\":\"{\\\"errCode\\\":1,\\\"errInfo\\\":\\\"White name list process busy.\\\"}\","
+                + "\"requestId\":\"999999999\",\"sn\":\"" + SN
+                + "\",\"time\":\"2026-11-26 02:01:37\",\"version\":\"1.0.1\"}";
+        service.onUpload("upload/" + SN, nack);
+
+        verify(stateRepository, never()).removeDevice(SN);
+        verify(stateRepository, never()).remove(any(), any());
     }
 }
