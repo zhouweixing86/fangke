@@ -216,6 +216,40 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
     }
 
     @Override
+    public List<Appointment> findByVisitorStatuses(Long visitorId, List<Integer> statuses, int offset, int limit) {
+        if (statuses == null || statuses.isEmpty()) {
+            return findByVisitor(visitorId, null, offset, limit);
+        }
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder(SELECT).append(" WHERE visitor_id = ?");
+        args.add(visitorId);
+        sql.append(" AND status IN (").append(placeholders(statuses.size())).append(")");
+        args.addAll(statuses);
+        sql.append(" ORDER BY id DESC LIMIT ? OFFSET ?");
+        args.add(limit);
+        args.add(offset);
+        return jdbc.query(sql.toString(), MAPPER, args.toArray());
+    }
+
+    @Override
+    public long countByVisitorStatuses(Long visitorId, List<Integer> statuses) {
+        if (statuses == null || statuses.isEmpty()) {
+            return countByVisitor(visitorId, null);
+        }
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT COUNT(1) FROM appointment WHERE visitor_id = ?");
+        args.add(visitorId);
+        sql.append(" AND status IN (").append(placeholders(statuses.size())).append(")");
+        args.addAll(statuses);
+        Long count = jdbc.queryForObject(sql.toString(), Long.class, args.toArray());
+        return count == null ? 0 : count;
+    }
+
+    private static String placeholders(int n) {
+        return String.join(",", java.util.Collections.nCopies(n, "?"));
+    }
+
+    @Override
     public List<Appointment> findActiveByVisitor(Long visitorId) {
         return jdbc.query(SELECT + " WHERE visitor_id = ? AND status IN (20, 25, 30, 35, 40) "
                 + "ORDER BY id", MAPPER, visitorId);

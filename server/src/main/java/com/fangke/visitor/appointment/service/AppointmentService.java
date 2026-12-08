@@ -216,11 +216,21 @@ public class AppointmentService {
     /* ---------------- 查询 ---------------- */
 
     public PageResult<AppointmentView> listByVisitor(Long visitorId, Integer status, int page, int size) {
+        return listByVisitor(visitorId, status == null ? null : List.of(status), page, size);
+    }
+
+    /**
+     * 访客自己的预约列表（小程序「我的预约」）。
+     *
+     * @param statuses 状态集合，空表示全部；小程序页签把「待审批/已审批/已签离/已撤销」
+     *                 各自映射成一组状态码（见 docs/02 §6）
+     */
+    public PageResult<AppointmentView> listByVisitor(Long visitorId, List<Integer> statuses, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 100);
-        List<Appointment> rows = appointmentRepository.findByVisitor(visitorId, status,
+        List<Appointment> rows = appointmentRepository.findByVisitorStatuses(visitorId, statuses,
                 (safePage - 1) * safeSize, safeSize);
-        long total = appointmentRepository.countByVisitor(visitorId, status);
+        long total = appointmentRepository.countByVisitorStatuses(visitorId, statuses);
         List<AppointmentView> views = rows.stream()
                 .map(a -> toView(a, visitorRepository.findById(a.getVisitorId()).orElse(null)))
                 .toList();

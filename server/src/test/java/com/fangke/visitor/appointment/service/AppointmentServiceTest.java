@@ -10,6 +10,7 @@ import com.fangke.visitor.appointment.repository.BlacklistRepository;
 import com.fangke.visitor.appointment.repository.VisitorRepository;
 import com.fangke.visitor.common.BusinessException;
 import com.fangke.visitor.common.ErrorCode;
+import com.fangke.visitor.common.PageResult;
 import com.fangke.visitor.config.AppProperties;
 import com.fangke.visitor.gate.repository.InMemoryGateRepository;
 import com.fangke.visitor.gate.service.GateService;
@@ -484,5 +485,50 @@ class AppointmentServiceTest {
         assertEquals(1, visitorRepo.store.size(), "同一身份证只应有一个访客档案");
         assertNotNull(second.appointmentNo());
         assertTrue(!first.appointmentNo().equals(second.appointmentNo()));
+    }
+
+    /** 造一条指定状态的历史单（不走 create，避免「进行中的预约」互相拦截）。 */
+    private Appointment seedAppointment(long id, Long visitorId, int status) {
+        Appointment a = new Appointment();
+        a.setId(id);
+        a.setAppointmentNo("A" + id);
+        a.setVisitorId(visitorId);
+        a.setStatus(status);
+        a.setVisitEmployeeId(9L);
+        a.setStartTime(LocalDateTime.now());
+        a.setEndTime(LocalDateTime.now().plusHours(2));
+        appointmentRepo.store.put(id, a);
+        return a;
+    }
+
+    @Test
+    @DisplayName("我的预约分类：待审批/已审批/已签离/已撤销 按状态集合过滤，且有交集的不会漏")
+    void listByVisitorStatusGroups() {
+        // 先正经建一条（同时建立访客档案），再清空单据、换成各种状态的历史单
+        service.create(validRequest(), Appointment.SOURCE_SELF, "ip", "ua");
+        Long visitorId = appointmentRepo.store.values().iterator().next().getVisitorId();
+        appointmentRepo.store.clear();
+
+        seedAppointment(1L, visitorId, Appointment.PENDING_L1);    // 待审批
+        seedAppointment(2L, visitorId, Appointment.PENDING_L2);    // 待审批
+        seedAppointment(3L, visitorId, Appointment.GRANTED);       // 已审批（可通行）
+        seedAppointment(4L, visitorId, Appointment.REJECTED);      // 已审批（驳回）
+        seedAppointment(5L, visitorId, Appointment.EXPIRED);       // 已审批（过期）
+        seedAppointment(6L, visitorId, Appointment.CHECKED_OUT);   // 已签离
+        seedAppointment(7L, visitorId, Appointment.REVOKED);       // 已撤销
+        seedAppointment(8L, visitorId, Appointment.WITHDRAWN);     // 已撤销（撤回）
+
+        assertEquals(8, service.listByVisitor(visitorId, List.of(), 1, 50).getTotal(), "全部");
+
+        PageResult<AppointmentView> pending = service.listByVisitor(visitorId, List.of(10, 20, 25), 1, 50);
+        assertEquals(2, pending.getTotal());
+        assertTrue(pending.getList().stream().allMatch(v -> v.status() == Appointment.PENDING_L1
+                || v.status() == Appointment.PENDING_L2));
+
+        PageResult<AppointmentView> approved = service.listByVisitor(visitorId, List.of(30, 35, 40, 60, 70), 1, 50);
+        assertEquals(3, approved.getTotal(), "已审批 = 通过/可通行/已签到/驳回/过期");
+
+        assertEquals(1, service.listByVisitor(visitorId, List.of(50), 1, 50).getTotal(), "已签离");
+        assertEquals(2, service.listByVisitor(visitorId, List.of(80, 90), 1, 50).getTotal(), "已撤销含撤回");
     }
 }

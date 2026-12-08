@@ -162,6 +162,7 @@ public class AppVisitorController {
     @GetMapping("/appointment")
     public ApiResponse<PageResult<AppointmentView>> list(
             @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) String statuses,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest http) {
@@ -173,7 +174,32 @@ public class AppVisitorController {
             return ApiResponse.ok(PageResult.of(0, Math.max(page, 1), Math.max(size, 1),
                     java.util.List.<AppointmentView>of()));
         }
-        return ApiResponse.ok(appointmentService.listByVisitor(visitorId, status, page, size));
+        // 兼容两种写法：status=50（单状态）与 statuses=20,25（页签是一组状态）
+        java.util.List<Integer> codes = parseStatuses(statuses);
+        if (codes.isEmpty() && status != null) {
+            codes = java.util.List.of(status);
+        }
+        return ApiResponse.ok(appointmentService.listByVisitor(visitorId, codes, page, size));
+    }
+
+    /** 解析 {@code statuses=20,25}；非法/空返回空集合（= 全部）。 */
+    private static java.util.List<Integer> parseStatuses(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return java.util.List.of();
+        }
+        java.util.List<Integer> codes = new java.util.ArrayList<>();
+        for (String part : raw.split(",")) {
+            String text = part.trim();
+            if (text.isEmpty()) {
+                continue;
+            }
+            try {
+                codes.add(Integer.parseInt(text));
+            } catch (NumberFormatException ignored) {
+                // 忽略非法片段，不让一个错值把整页数据打空
+            }
+        }
+        return codes;
     }
 
     /** 当前登录人对应的访客档案 id：访客身份直接用，员工/微信身份按 openid → 手机号反查。 */

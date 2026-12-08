@@ -22,6 +22,39 @@ public interface AppointmentRepository {
 
     long countByVisitor(Long visitorId, Integer status);
 
+    /**
+     * 按状态集合查访客自己的预约（小程序「我的预约」分类页签用）：
+     * 待审批 = 10/20/25、已审批 = 30/35/40/60/70、已签离 = 50、已撤销 = 80/90。
+     *
+     * <p>默认实现走内存过滤（枚举小、测试替身够用）；生产实现见 JdbcAppointmentRepository，
+     * 用 {@code status IN (...)} 直接在库里筛。
+     */
+    default List<Appointment> findByVisitorStatuses(Long visitorId, List<Integer> statuses, int offset, int limit) {
+        if (statuses == null || statuses.isEmpty()) {
+            return findByVisitor(visitorId, null, offset, limit);
+        }
+        if (statuses.size() == 1) {
+            return findByVisitor(visitorId, statuses.get(0), offset, limit);
+        }
+        return findByVisitor(visitorId, null, 0, Integer.MAX_VALUE).stream()
+                .filter(a -> statuses.contains(a.getStatus()))
+                .skip(Math.max(offset, 0))
+                .limit(Math.max(limit, 0))
+                .toList();
+    }
+
+    default long countByVisitorStatuses(Long visitorId, List<Integer> statuses) {
+        if (statuses == null || statuses.isEmpty()) {
+            return countByVisitor(visitorId, null);
+        }
+        if (statuses.size() == 1) {
+            return countByVisitor(visitorId, statuses.get(0));
+        }
+        return findByVisitor(visitorId, null, 0, Integer.MAX_VALUE).stream()
+                .filter(a -> statuses.contains(a.getStatus()))
+                .count();
+    }
+
     /** 同一访客是否已有进行中的预约（BR-P 系列：不允许重复提交）。 */
     Optional<Appointment> findInProgress(Long visitorId);
 

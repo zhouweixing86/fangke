@@ -6,22 +6,23 @@
       <text class="sub-btn">开启</text>
     </view>
 
+    <!-- 分类页签常驻：某个分类没有单子时也要能切回来 -->
+    <view class="chips">
+      <view v-for="tab in tabs" :key="tab.name" class="chip" :class="{ active: active === tab.name }"
+        @click="switchTab(tab.name)">{{ tab.label }}</view>
+    </view>
+
     <view v-if="loading" class="hint">加载中…</view>
 
     <!-- 空态：对照江苏院小程序「无预约」样式 -->
     <view v-else-if="!list.length" class="empty">
       <view class="empty-line" />
-      <text class="empty-text">无预约</text>
+      <text class="empty-text">{{ active === 'all' ? '无预约' : '本分类暂无预约' }}</text>
       <view class="empty-line" />
       <button class="empty-btn" @click="goBooking">去预约</button>
     </view>
 
     <template v-else>
-      <view class="chips">
-        <view v-for="tab in tabs" :key="tab.name" class="chip" :class="{ active: active === tab.name }"
-          @click="switchTab(tab.name)">{{ tab.label }}</view>
-      </view>
-
       <view v-for="item in list" :key="item.appointmentNo" class="card" @click="open(item)">
         <view class="card-head">
           <text class="name">{{ item.visitorName }}</text>
@@ -59,11 +60,20 @@ import { auth } from '@/store/auth'
 import { ensureVisitorLogin } from '@/utils/visitor'
 import { confirm as confirmBox, accumulateSubscribe, isSubscribeAccepted, markSubscribeResult, showToast } from '@/utils/ui'
 
-const tabs = [
-  { label: '全部', name: 'all' },
-  { label: '待审批', name: '20' },
-  { label: '可通行', name: '35' },
-  { label: '已签离', name: '50' }
+/**
+ * 分类页签（2026-12-08 甲方口径）：全部 / 待审批 / 已审批 / 已签离 / 已撤销。
+ *
+ * 后端状态码见 docs/10 §5.1：
+ * 10 草稿、20 待一级、25 待二级、30 已通过、35 可通行、40 已签到、50 已签离、
+ * 60 已驳回、70 已过期、80 已撤回、90 已撤销。
+ * 「已审批」= 审批已有结论（通过/可通行/在访/驳回/过期），「已撤销」含撤回。
+ */
+const tabs: { label: string; name: string; statuses: number[] }[] = [
+  { label: '全部', name: 'all', statuses: [] },
+  { label: '待审批', name: 'pending', statuses: [10, 20, 25] },
+  { label: '已审批', name: 'approved', statuses: [30, 35, 40, 60, 70] },
+  { label: '已签离', name: 'out', statuses: [50] },
+  { label: '已撤销', name: 'revoked', statuses: [80, 90] }
 ]
 const active = ref('all')
 const list = ref<AppointmentView[]>([])
@@ -169,7 +179,8 @@ async function load() {
   loading.value = true
   try {
     const params: Record<string, unknown> = { page: 1, size: 50 }
-    if (active.value !== 'all') params.status = Number(active.value)
+    const tab = tabs.find((t) => t.name === active.value)
+    if (tab && tab.statuses.length) params.statuses = tab.statuses.join(',')
     const result = await myAppointments(params)
     list.value = result.list
   } catch {
@@ -284,7 +295,7 @@ onShareAppMessage(() => ({
 }
 
 .chip {
-  padding: 10rpx 26rpx;
+  padding: 10rpx 18rpx;
   border-radius: 28rpx;
   background: #ffffff;
   color: #646566;
