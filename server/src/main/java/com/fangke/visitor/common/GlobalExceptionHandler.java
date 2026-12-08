@@ -10,6 +10,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.util.Map;
+
 /**
  * 全局异常处理：所有 /api/** 异常统一转成 {@link ApiResponse}。
  *
@@ -98,6 +100,18 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 已知唯一键 → 现场看得懂的提示。
+     *
+     * <p>兜底用：正常情况下业务层（如 {@code EmployeeService}）会先查出冲突对象并给出
+     * 「被谁占用、在在职还是删除历史里」的具体原因；只有并发抢写等场景才会落到这里。
+     */
+    private static final Map<String, String> UNIQUE_KEY_HINTS = Map.of(
+            "uk_id_card_hmac", "身份证号已存在（在职员工或「删除历史」里的档案占用了该证件号）",
+            "uk_phone_hmac", "手机号已存在（在职员工或「删除历史」里的档案占用了该手机号）",
+            "uk_person_no", "人员编号生成冲突，请重试",
+            "uk_emp_no", "工号已存在，请换一个工号或留空由系统生成");
+
+    /**
      * 数据库约束类错误（字段超长、唯一键冲突等）：以前落进兜底分支变成"系统内部错误"，
      * 现场完全不知道是哪里填错了。这里显式转成参数错误并保留原因摘要。
      */
@@ -106,9 +120,23 @@ public class GlobalExceptionHandler {
             org.springframework.dao.DataIntegrityViolationException ex, HttpServletRequest request) {
         String root = ex.getMostSpecificCause().getMessage();
         log.warn("数据约束错误 uri={} cause={}", request.getRequestURI(), root);
-        String message = root != null && root.contains("Data too long")
-                ? "提交内容过长，超出字段限制，请精简后重试"
-                : "提交的数据不符合要求（重复或格式错误），请检查后重试";
+        String message;
+        if (root != null && root.contains("Data too long")) {
+            message = "提交内容过长，超出字段限制，请精简后重试";
+        } else {
+            message = null;
+            if (root != null) {
+                for (Map.Entry<String, String> hint : UNIQUE_KEY_HINTS.entrySet()) {
+                    if (root.contains(hint.getKey())) {
+                        message = hint.getValue();
+                        break;
+                    }
+                }
+            }
+            if (message == null) {
+                message = "提交的数据不符合要求（重复或格式错误），请检查后重试";
+            }
+        }
         return ResponseEntity.badRequest().body(ApiResponse.fail(ErrorCode.PARAM_INVALID.code(), message));
     }
 

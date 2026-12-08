@@ -196,6 +196,26 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
         return countWhere("emp_no = ?", empNo, excludeId) > 0;
     }
 
+    /** 撞唯一键时用：手机号（含删除历史）的最后一位占用者。 */
+    @Override
+    public Optional<Employee> findByPhoneHmacIncludingDeleted(String phoneHmac) {
+        if (phoneHmac == null || phoneHmac.isBlank()) {
+            return Optional.empty();
+        }
+        return jdbc.query(SELECT + " WHERE e.phone_hmac = ? ORDER BY e.id DESC LIMIT 1", MAPPER, phoneHmac)
+                .stream().findFirst();
+    }
+
+    /** 撞唯一键时用：证件号（含删除历史）的最后一位占用者。 */
+    @Override
+    public Optional<Employee> findByIdCardHmacIncludingDeleted(String idCardHmac) {
+        if (idCardHmac == null || idCardHmac.isBlank()) {
+            return Optional.empty();
+        }
+        return jdbc.query(SELECT + " WHERE e.id_card_hmac = ? ORDER BY e.id DESC LIMIT 1", MAPPER, idCardHmac)
+                .stream().findFirst();
+    }
+
     @Override
     public boolean existsPhoneHmac(String phoneHmac, Long excludeId) {
         return countWhere("phone_hmac = ?", phoneHmac, excludeId) > 0;

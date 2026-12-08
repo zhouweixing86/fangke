@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 员工管理（M2）：增删改查、Excel 导入、照片校验压缩与绑定。
@@ -101,6 +102,11 @@ public class EmployeeService {
                 id = repository.insert(employee);
                 break;
             } catch (org.springframework.dao.DuplicateKeyException e) {
+                // 唯一键冲突要分情况：手机号/证件号/工号撞了重试也没用，直接把原因说清楚
+                String reason = duplicateReason(e);
+                if (reason != null) {
+                    throw new BusinessException(ErrorCode.PARAM_INVALID, reason);
+                }
                 // 并发建档抢到同一个编号：重新取号再试（最多 3 次）
                 if (attempt >= 2) {
                     throw e;
@@ -531,9 +537,8 @@ public class EmployeeService {
         if (phone != null && !phone.isBlank()) {
             String normalized = EmployeeValidator.validatePhone(phone);
             String hmac = crypto.hmac(normalized);
-            if (repository.existsPhoneHmac(hmac, excludeId)) {
-                throw new BusinessException(ErrorCode.PARAM_INVALID, "手机号已被其他员工使用");
-            }
+            requireUnique("手机号", repository.existsPhoneHmac(hmac, excludeId),
+                    () -> repository.findByPhoneHmacIncludingDeleted(hmac), excludeId);
             employee.setPhoneEnc(crypto.encrypt(normalized));
             employee.setPhoneHmac(hmac);
             employee.setPhoneMask(CryptoService.maskPhone(normalized));
@@ -541,14 +546,65 @@ public class EmployeeService {
         if (idCard != null && !idCard.isBlank()) {
             String normalized = EmployeeValidator.validateIdCard(idCard);
             String hmac = crypto.hmac(normalized);
-            if (repository.existsIdCardHmac(hmac, excludeId)) {
-                throw new BusinessException(ErrorCode.PARAM_INVALID, "身份证号已被其他员工使用");
-            }
+            requireUnique("身份证号", repository.existsIdCardHmac(hmac, excludeId),
+                    () -> repository.findByIdCardHmacIncludingDeleted(hmac), excludeId);
             employee.setIdCardEnc(crypto.encrypt(normalized));
             employee.setIdCardHmac(hmac);
             employee.setIdCardMask(CryptoService.maskIdCard(normalized));
         }
     }
+
+    /**
+     * 手机号/证件号唯一性校验：把「被谁占用、在在职还是删除历史里」讲清楚。     *
+     * <p>`uk_phone_hmac` / `uk_id_card_hmac` 是**全局**唯一索引，软删除的档案也占着坑；
+     * 以前只查在职（`deleted_at IS NULL`），撞上删除历史里的记录就直接落库失败，
+     * 前端只看到「提交的数据不符合要求（重复或格式错误）」。
+     */
+    /**
+     * 把数据库唯一键冲突翻译成人话。
+     *
+     * <p>返回 {@code null} 表示「不是手机号/证件号/工号的冲突」，交给调用方按编号冲突重试
+     * （`uk_person_no` 是并发取号的正常竞争，重取一次就好）。
+     */
+    private static String duplicateReason(org.springframework.dao.DuplicateKeyException e) {
+        String root = e.getMostSpecificCause().getMessage();
+        if (root == null || root.isBlank()) {
+            return null;
+        }
+        String lower = root.toLowerCase(java.util.Locale.ROOT);
+        if (lower.contains("id_card")) {
+            return "身份证号已存在：该证件号已被在职员工或「删除历史」里的档案占用，请核对后重试";
+        }
+        if (lower.contains("phone")) {
+            return "手机号已存在：该手机号已被在职员工或「删除历史」里的档案占用，请核对后重试";
+        }
+        if (lower.contains("emp_no")) {
+            return "工号已存在：请换一个工号，或留空由系统生成";
+        }
+        return null;
+    }
+
+    private void requireUnique(String label, boolean takenByActive,
+                               java.util.function.Supplier<Optional<Employee>> anyOwner, Long excludeId) {
+        if (!takenByActive) {
+            Optional<Employee> deleted = anyOwner.get()
+                    .filter(e -> !java.util.Objects.equals(e.getId(), excludeId));
+            if (deleted.isPresent()) {
+                Employee owner = deleted.get();
+                throw new BusinessException(ErrorCode.PARAM_INVALID,
+                        label + "已被「删除历史」里的「" + owner.getName() + "」使用（人员编号 "
+                                + owner.getPersonNo() + "），请先恢复或彻底删除该档案后再建档");
+            }
+            return;
+        }
+        String who = anyOwner.get()
+                .filter(e -> !java.util.Objects.equals(e.getId(), excludeId))
+                .map(Employee::getName)
+                .orElse(null);
+        throw new BusinessException(ErrorCode.PARAM_INVALID,
+                who == null ? label + "已被其他员工使用" : label + "已被「" + who + "」使用");
+    }
+
 
     private String cell(Row row, int index, DataFormatter formatter) {
         Cell cell = row.getCell(index);

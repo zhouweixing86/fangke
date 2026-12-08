@@ -96,13 +96,27 @@ class EmployeeServiceTest {
         @Override
         public boolean existsPhoneHmac(String hmac, Long excludeId) {
             return hmac != null && store.values().stream()
-                    .anyMatch(e -> hmac.equals(e.getPhoneHmac()) && !e.getId().equals(excludeId));
+                    .anyMatch(e -> e.getDeletedAt() == null && hmac.equals(e.getPhoneHmac())
+                            && !e.getId().equals(excludeId));
         }
 
         @Override
         public boolean existsIdCardHmac(String hmac, Long excludeId) {
             return hmac != null && store.values().stream()
-                    .anyMatch(e -> hmac.equals(e.getIdCardHmac()) && !e.getId().equals(excludeId));
+                    .anyMatch(e -> e.getDeletedAt() == null && hmac.equals(e.getIdCardHmac())
+                            && !e.getId().equals(excludeId));
+        }
+
+        @Override
+        public Optional<Employee> findByPhoneHmacIncludingDeleted(String hmac) {
+            return hmac == null ? Optional.empty()
+                    : store.values().stream().filter(e -> hmac.equals(e.getPhoneHmac())).findFirst();
+        }
+
+        @Override
+        public Optional<Employee> findByIdCardHmacIncludingDeleted(String hmac) {
+            return hmac == null ? Optional.empty()
+                    : store.values().stream().filter(e -> hmac.equals(e.getIdCardHmac())).findFirst();
         }
 
         @Override
@@ -560,5 +574,33 @@ class EmployeeServiceTest {
         service.purge(e.getId(), 1L);
 
         assertNull(repo.store.get(e.getId()));
+    }
+
+    @Test
+    @DisplayName("撞上「删除历史」里的身份证号：提示具体是谁占用，而不是「数据不符合要求」")
+    void duplicateIdCardInDeletedHistoryIsExplained() {
+        Employee old = service.create(request("000401", VALID_PHONE, VALID_ID_CARD), 1L);
+        service.softDelete(old.getId(), 1L);
+
+        BusinessException err = assertThrows(BusinessException.class,
+                () -> service.create(request("000402", "13900000009", VALID_ID_CARD), 1L));
+
+        assertEquals(ErrorCode.PARAM_INVALID.code(), err.getCode());
+        assertTrue(err.getMessage().contains("删除历史"), err.getMessage());
+        assertTrue(err.getMessage().contains(old.getName()), err.getMessage());
+        assertTrue(err.getMessage().contains(old.getPersonNo()), err.getMessage());
+    }
+
+    @Test
+    @DisplayName("撞上在职员工的手机号：提示是谁在用")
+    void duplicatePhoneOfActiveEmployeeIsExplained() {
+        Employee old = service.create(request("000403", VALID_PHONE, VALID_ID_CARD), 1L);
+
+        BusinessException err = assertThrows(BusinessException.class,
+                () -> service.create(request("000404", VALID_PHONE, null), 1L));
+
+        assertEquals(ErrorCode.PARAM_INVALID.code(), err.getCode());
+        assertTrue(err.getMessage().contains("手机号"), err.getMessage());
+        assertTrue(err.getMessage().contains(old.getName()), err.getMessage());
     }
 }

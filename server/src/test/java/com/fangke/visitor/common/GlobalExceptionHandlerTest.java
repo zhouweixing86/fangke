@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 /**
@@ -58,5 +59,24 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.FORBIDDEN, resp.getStatusCode());
         assertNotNull(resp.getBody());
         assertEquals(ErrorCode.BLACKLISTED.code(), resp.getBody().getCode());
+    }
+
+    @Test
+    @DisplayName("唯一键冲突要给具体原因，不能只说「数据不符合要求」")
+    void duplicateKeyExplained() {
+        ResponseEntity<ApiResponse<Void>> resp = handler.handleDataIntegrity(
+                new org.springframework.dao.DataIntegrityViolationException("insert failed",
+                        new java.sql.SQLException(
+                                "Duplicate entry 'x' for key 'employee.uk_id_card_hmac'")), request);
+        assertEquals(HttpStatus.BAD_REQUEST, resp.getStatusCode());
+        assertNotNull(resp.getBody());
+        assertEquals(ErrorCode.PARAM_INVALID.code(), resp.getBody().getCode());
+        assertTrue(resp.getBody().getMessage().contains("身份证号"), resp.getBody().getMessage());
+
+        ResponseEntity<ApiResponse<Void>> phone = handler.handleDataIntegrity(
+                new org.springframework.dao.DataIntegrityViolationException("insert failed",
+                        new java.sql.SQLException(
+                                "Duplicate entry 'x' for key 'employee.uk_phone_hmac'")), request);
+        assertTrue(phone.getBody().getMessage().contains("手机号"), phone.getBody().getMessage());
     }
 }

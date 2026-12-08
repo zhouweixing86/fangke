@@ -55,6 +55,22 @@ public interface EmployeeRepository {
         return Optional.empty();
     }
 
+    /**
+     * 按手机号查员工，**包含「删除历史」里的档案**。
+     *
+     * <p>`uk_phone_hmac` 是全局唯一索引（不区分是否软删），新建时如果撞上删除历史里的人，
+     * 必须在建档前说清楚「是谁占用的」，否则只会得到一句「数据不符合要求」。
+     * 默认返回空，测试替身可忽略。
+     */
+    default Optional<Employee> findByPhoneHmacIncludingDeleted(String phoneHmac) {
+        return Optional.empty();
+    }
+
+    /** 按证件号查员工，**包含「删除历史」里的档案**（同上，用于给出具体冲突原因）。 */
+    default Optional<Employee> findByIdCardHmacIncludingDeleted(String idCardHmac) {
+        return Optional.empty();
+    }
+
     List<Employee> search(String keyword, Integer status, int offset, int limit);
 
     /**
