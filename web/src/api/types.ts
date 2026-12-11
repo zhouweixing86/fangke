@@ -86,6 +86,8 @@ export interface EmployeeView {
   title: string
   /** 车牌号（主车，用于车闸相机下发） */
   plateNo: string
+  /** 全部车牌（一人多车，2026-12-11）；第一条与 plateNo 相同 */
+  plates: string[]
   /** 明文手机号（管理端直接显示，2026-12-07 起不再脱敏） */
   phone: string
   /** 明文身份证号（管理端直接显示） */

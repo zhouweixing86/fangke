@@ -47,8 +47,14 @@
       <el-table-column type="selection" width="46" fixed="left" reserve-selection />
       <el-table-column prop="name" label="姓名" width="110"  sortable />
       <el-table-column prop="deptName" label="部门" width="110"  sortable />
-      <el-table-column prop="plateNo" label="车牌" width="110" sortable>
-        <template #default="{ row }">{{ row.plateNo || '-' }}</template>
+      <el-table-column label="车牌" width="150" sortable :sort-by="plateSortBy">
+        <template #default="{ row }">
+          <el-tooltip v-if="(row.plates?.length || 0) > 1" placement="top"
+            :content="row.plates.join('、')">
+            <span>{{ row.plates[0] }} 等 {{ row.plates.length }} 辆</span>
+          </el-tooltip>
+          <span v-else>{{ row.plateNo || '-' }}</span>
+        </template>
       </el-table-column>
       <el-table-column prop="title" label="岗位" width="110"  sortable />
       <el-table-column prop="phone" label="手机号" width="130"  sortable />
@@ -115,7 +121,18 @@
           </el-select>
         </el-form-item>
         <el-form-item label="车牌号">
-          <el-input v-model="form.plateNo" maxlength="16" placeholder="如 京A12345" />
+          <div class="plate-box">
+            <div v-for="(item, idx) in form.plates" :key="idx" class="plate-row">
+              <el-input v-model="form.plates[idx]" maxlength="16" placeholder="如 京A12345" />
+              <el-button v-if="idx === form.plates.length - 1" :icon="Plus" circle plain type="primary"
+                title="再添加一辆车" @click="addPlate" />
+              <el-button v-if="form.plates.length > 1" :icon="Delete" circle plain type="danger"
+                title="删除这辆车" @click="removePlate(idx)" />
+            </div>
+            <div class="text-muted plate-tip">
+              一个员工可以登记多辆车：点 + 再加一行。每辆车都会下发到车闸，识别到任意一辆都记在本员工名下。
+            </div>
+          </div>
         </el-form-item>
         <el-form-item label="手机号" prop="phone">
           <el-input v-model="form.phone" maxlength="11" placeholder="11 位手机号" />
@@ -282,10 +299,41 @@ const form = reactive<Record<string, any>>({
   deptId: null,
   title: '',
   plateNo: '',
+  /** 一人多车：至少留一行，第一行是主车牌 */
+  plates: [''],
   phone: '',
   idCard: '',
   remark: ''
 })
+
+/** 车牌列排序值：多车时按「车牌1、车牌2」拼串排，与展示一致 */
+function plateSortBy(row: EmployeeView): string {
+  return row.plates?.length ? row.plates.join('、') : (row.plateNo || '')
+}
+
+/** 车牌行：+ 加一辆、− 删一辆（最后一行永远保留） */
+function addPlate() {
+  form.plates.push('')
+}
+
+function removePlate(index: number) {
+  form.plates.splice(index, 1)
+  if (!form.plates.length) form.plates.push('')
+}
+
+/** 表单 → 接口：去空、去重（后端还会二次归一化与查重） */
+function platesPayload(): string[] {
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const item of form.plates as string[]) {
+    const plate = (item || '').replace(/\s/g, '').toUpperCase()
+    if (plate && !seen.has(plate)) {
+      seen.add(plate)
+      result.push(plate)
+    }
+  }
+  return result
+}
 
 const rules: FormRules = {
   name: [{ required: true, message: '请输入姓名', trigger: 'blur' }]
@@ -327,7 +375,7 @@ function search() {
 }
 
 function openCreate() {
-  Object.assign(form, { id: null, name: '', deptId: null, title: '', plateNo: '', phone: '', idCard: '', remark: '' })
+  Object.assign(form, { id: null, name: '', deptId: null, title: '', plateNo: '', plates: [''], phone: '', idCard: '', remark: '' })
   validFrom.value = null
   validTo.value = null
   resetFaceState()
@@ -341,6 +389,7 @@ async function openEdit(row: EmployeeView) {
     deptId: row.deptId,
     title: row.title,
     plateNo: row.plateNo,
+    plates: row.plates?.length ? [...row.plates] : (row.plateNo ? [row.plateNo] : ['']),
     // 2026-12-07：直接回填明文，不再「留空表示不修改」
     phone: row.phone || '',
     idCard: row.idCard || '',
@@ -359,6 +408,7 @@ async function save() {
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
   const isNew = !form.id
+  const plates = platesPayload()
   const payload: Record<string, unknown> = {
     name: form.name,
     deptId: form.deptId,
@@ -368,7 +418,8 @@ async function save() {
     validFrom: validFrom.value || null,
     validTo: validTo.value || null,
     remark: form.remark,
-    plateNo: form.plateNo || undefined
+    plateNo: plates[0] || undefined,
+    plates
   }
   saving.value = true
   try {
@@ -710,6 +761,26 @@ watch(
 </script>
 
 <style scoped>
+.plate-box {
+  width: 100%;
+}
+
+.plate-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.plate-row .el-input {
+  flex: 1;
+}
+
+.plate-tip {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .date-range {
   display: flex;
   align-items: center;

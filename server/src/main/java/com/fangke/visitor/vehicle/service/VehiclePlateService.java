@@ -93,15 +93,30 @@ public class VehiclePlateService {
      */
     public List<PlatePayload> snapshot(Long gateId) {
         Map<String, PlatePayload> byPlate = new LinkedHashMap<>();
-        for (Employee employee : employeeRepository.findActiveWithPlate()) {
-            String plate = VehicleAccessService.normalize(employee.getPlateNo());
-            if (plate.isEmpty()) {
-                continue;
+        // 一人多车（2026-12-11）：优先用 employee_plate 展开；没有该数据（迁移前/测试替身）再回退主车牌
+        List<EmployeeRepository.EmployeePlate> vehiclePlates = employeeRepository.listActiveVehiclePlates();
+        if (!vehiclePlates.isEmpty()) {
+            for (EmployeeRepository.EmployeePlate row : vehiclePlates) {
+                String plate = VehicleAccessService.normalize(row.plateNo());
+                if (plate.isEmpty()) {
+                    continue;
+                }
+                byPlate.putIfAbsent(plate, new PlatePayload(plate, PlatePayload.OWNER_EMPLOYEE, row.employeeId(),
+                        row.name(), row.personNo(),
+                        row.validFrom() == null ? null : row.validFrom().atStartOfDay(),
+                        row.validTo() == null ? null : row.validTo().atTime(23, 59, 59)));
             }
-            byPlate.putIfAbsent(plate, new PlatePayload(plate, PlatePayload.OWNER_EMPLOYEE, employee.getId(),
-                    employee.getName(), employee.getPersonNo(),
-                    employee.getValidFrom() == null ? null : employee.getValidFrom().atStartOfDay(),
-                    employee.getValidTo() == null ? null : employee.getValidTo().atTime(23, 59, 59)));
+        } else {
+            for (Employee employee : employeeRepository.findActiveWithPlate()) {
+                String plate = VehicleAccessService.normalize(employee.getPlateNo());
+                if (plate.isEmpty()) {
+                    continue;
+                }
+                byPlate.putIfAbsent(plate, new PlatePayload(plate, PlatePayload.OWNER_EMPLOYEE, employee.getId(),
+                        employee.getName(), employee.getPersonNo(),
+                        employee.getValidFrom() == null ? null : employee.getValidFrom().atStartOfDay(),
+                        employee.getValidTo() == null ? null : employee.getValidTo().atTime(23, 59, 59)));
+            }
         }
 
         LocalDate today = LocalDate.now();

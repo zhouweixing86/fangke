@@ -5,6 +5,7 @@ import com.fangke.visitor.employee.model.Employee;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 /**
  * 员工列表/详情返回体。
@@ -35,7 +36,9 @@ public record EmployeeView(
         String faceStatusText,
         boolean canPassByFace,
         String remark,
-        String plateNo) {
+        String plateNo,
+        /** 全部车牌（一人多车，2026-12-11）；第一条与 {@code plateNo} 相同 */
+        List<String> plates) {
 
     private static final DateTimeFormatter D = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
@@ -46,6 +49,14 @@ public record EmployeeView(
 
     /** 带明文手机号/身份证号。 */
     public static EmployeeView of(Employee e, String phone, String idCard) {
+        return of(e, phone, idCard, e.getPlateNo() == null ? List.of() : List.of(e.getPlateNo()));
+    }
+
+    /** 带明文手机号/身份证号 + 全部车牌（一人多车）。 */
+    public static EmployeeView of(Employee e, String phone, String idCard, List<String> plates) {
+        List<String> all = plates == null || plates.isEmpty()
+                ? (e.getPlateNo() == null ? List.of() : List.of(e.getPlateNo()))
+                : plates;
         return new EmployeeView(
                 e.getId(),
                 e.getPersonNo(),
@@ -66,7 +77,8 @@ public record EmployeeView(
                 faceStatusText(e.getFaceStatus()),
                 e.canPassByFace(LocalDate.now()),
                 e.getRemark(),
-                e.getPlateNo());
+                e.getPlateNo(),
+                List.copyOf(all));
     }
 
     private static String statusText(int status) {

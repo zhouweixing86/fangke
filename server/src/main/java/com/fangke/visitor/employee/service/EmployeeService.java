@@ -88,7 +88,8 @@ public class EmployeeService {
         employee.setDeptId(request.deptId());
         employee.setLeaderId(request.leaderId());
         employee.setTitle(trimToNull(request.title()));
-        employee.setPlateNo(normalizePlate(request.plateNo()));
+        List<String> plates = resolvePlates(request, null);
+        employee.setPlateNo(plates.isEmpty() ? null : plates.get(0));
         employee.setValidFrom(request.validFrom());
         employee.setValidTo(request.validTo());
         employee.setRemark(trimToNull(request.remark()));
@@ -118,7 +119,8 @@ public class EmployeeService {
             }
         }
         employee.setId(id);
-        log.info("新增员工 personNo={} operator={}", employee.getPersonNo(), operatorId);
+        repository.replacePlateNos(id, plates);
+        log.info("新增员工 personNo={} plates={} operator={}", employee.getPersonNo(), plates, operatorId);
         return employee;
     }
 
@@ -131,7 +133,8 @@ public class EmployeeService {
         employee.setDeptId(request.deptId());
         employee.setLeaderId(request.leaderId());
         employee.setTitle(trimToNull(request.title()));
-        employee.setPlateNo(normalizePlate(request.plateNo()));
+        List<String> plates = resolvePlates(request, id);
+        employee.setPlateNo(plates.isEmpty() ? null : plates.get(0));
         employee.setValidFrom(request.validFrom());
         employee.setValidTo(request.validTo());
         employee.setRemark(trimToNull(request.remark()));
@@ -139,7 +142,8 @@ public class EmployeeService {
         // 手机号/证件号：传空表示不改
         applySensitiveFields(employee, request.phone(), request.idCard(), id);
         repository.update(employee);
-        log.info("编辑员工 id={} operator={}", id, operatorId);
+        repository.replacePlateNos(id, plates);
+        log.info("编辑员工 id={} plates={} operator={}", id, plates, operatorId);
         return employee;
     }
 
@@ -213,7 +217,7 @@ public class EmployeeService {
         List<Employee> rows = repository.searchDeleted(keyword, deptId,
                 (safePage - 1) * safeSize, safeSize);
         long total = repository.countDeleted(keyword, deptId);
-        return PageResult.of(total, safePage, safeSize, rows.stream().map(this::toView).toList());
+        return PageResult.of(total, safePage, safeSize, toViews(rows));
     }
 
     /**
@@ -256,6 +260,7 @@ public class EmployeeService {
             throw new BusinessException(ErrorCode.STATUS_NOT_ALLOWED, "恢复失败，请刷新后重试");
         }
         Employee restored = get(id);
+        ensurePlates(id, restored.getPlateNo());
         log.info("恢复在职 id={} name={} dept={} title={} operator={}",
                 id, restored.getName(), restored.getDeptId(), restored.getTitle(), operatorId);
         return restored;
@@ -269,10 +274,24 @@ public class EmployeeService {
 
     /**
      * 列表/详情返回体：**带明文手机号与身份证号**（2026-12-07 甲方要求管理端直接显示明文，
-     * 不再脱敏、也不再用「留空表示不修改」的交互）。
+     * 不再脱敏、也不再用「留空表示不修改」的交互），并带上该员工的全部车牌（一人多车）。
      */
     public EmployeeView toView(Employee e) {
-        return EmployeeView.of(e, plainOf(e.getPhoneEnc()), plainOf(e.getIdCardEnc()));
+        List<String> plates = e.getId() == null ? List.of() : repository.findPlateNos(e.getId());
+        return toView(e, plates);
+    }
+
+    private EmployeeView toView(Employee e, List<String> plates) {
+        return EmployeeView.of(e, plainOf(e.getPhoneEnc()), plainOf(e.getIdCardEnc()), plates);
+    }
+
+    /** 一次查完这一页员工的车牌，避免逐行 N+1。 */
+    private List<EmployeeView> toViews(List<Employee> rows) {
+        Map<Long, List<String>> plates = repository.findPlateNosByEmployeeIds(
+                rows.stream().map(Employee::getId).filter(java.util.Objects::nonNull).toList());
+        return rows.stream()
+                .map(e -> toView(e, plates.getOrDefault(e.getId(), List.of())))
+                .toList();
     }
 
     /** 单个员工详情（含明文）。 */
@@ -286,7 +305,7 @@ public class EmployeeService {
         int safeSize = Math.min(Math.max(size, 1), 100);
         List<Employee> rows = repository.search(keyword, status, deptId, (safePage - 1) * safeSize, safeSize);
         long total = repository.count(keyword, status, deptId);
-        return PageResult.of(total, safePage, safeSize, rows.stream().map(this::toView).toList());
+        return PageResult.of(total, safePage, safeSize, toViews(rows));
     }
 
     /* ---------------- 照片 ---------------- */
@@ -352,6 +371,8 @@ public class EmployeeService {
                         .map(repository::findByIdIncludingDeleted)
                         .flatMap(java.util.Optional::stream).toList();
         String fileName = "employee-" + LocalDate.now() + ".xlsx";
+        Map<Long, List<String>> platesByEmployee = repository.findPlateNosByEmployeeIds(
+                employees.stream().map(Employee::getId).toList());
         try (org.apache.poi.xssf.usermodel.XSSFWorkbook workbook =
                      new org.apache.poi.xssf.usermodel.XSSFWorkbook()) {
             org.apache.poi.ss.usermodel.Sheet sheet = workbook.createSheet("员工");
@@ -379,7 +400,9 @@ public class EmployeeService {
                 row.createCell(2).setCellValue(e.getTitle() == null ? "" : e.getTitle());
                 row.createCell(3).setCellValue(plainOf(e.getPhoneEnc()));
                 row.createCell(4).setCellValue(plainOf(e.getIdCardEnc()));
-                row.createCell(5).setCellValue(e.getPlateNo() == null ? "" : e.getPlateNo());
+                row.createCell(5).setCellValue(String.join("、",
+                        platesByEmployee.getOrDefault(e.getId(),
+                                e.getPlateNo() == null ? List.of() : List.of(e.getPlateNo()))));
                 row.createCell(6).setCellValue(validRangeOf(e));
                 row.createCell(7).setCellValue(statusTextOf(e.getStatus()));
 
@@ -505,6 +528,7 @@ public class EmployeeService {
                     if (deptText != null && !deptText.isBlank() && deptId == null) {
                         throw new BusinessException(ErrorCode.PARAM_INVALID, "部门不存在：" + deptText);
                     }
+                    String plateCell = cell(row, 9, formatter);
                     create(new EmployeeRequest(
                             cell(row, 0, formatter),
                             cell(row, 1, formatter),
@@ -516,7 +540,8 @@ public class EmployeeService {
                             parseDate(cell(row, 6, formatter)),
                             parseDate(cell(row, 7, formatter)),
                             cell(row, 8, formatter),
-                            cell(row, 9, formatter)), operatorId);
+                            plateCell,
+                            splitPlates(plateCell)), operatorId);
                     success++;
                 } catch (BusinessException e) {
                     errors.add(new ImportResult.RowError(r + 1, e.getMessage()));
@@ -642,8 +667,26 @@ public class EmployeeService {
     }
 
     /**
-     * 车牌统一成相机口径（大写、去空格）并校验长度。
+     * Excel 里的车牌列支持多个：用「、」「，」「,」或空格分隔（导出时就是「、」）。
      *
+     * <p>一人多车（2026-12-11）后这个格式既能按旧模板单车填，也能一行填多辆。
+     */
+    private static List<String> splitPlates(String text) {
+        if (text == null || text.isBlank()) {
+            return List.of();
+        }
+        List<String> plates = new ArrayList<>();
+        for (String part : text.split("[、,，/\\s]+")) {
+            String value = part.trim();
+            if (!value.isEmpty()) {
+                plates.add(value);
+            }
+        }
+        return plates;
+    }
+
+    /**
+     * 车牌统一成相机口径（大写、去空格）并校验长度。     *
      * <p>否则员工存 {@code 苏a 12345}、相机读到 {@code 苏A12345}，按字符串比对永远匹配不上。
      */
     private static String normalizePlate(String plateNo) {
@@ -652,6 +695,57 @@ public class EmployeeService {
             throw new BusinessException(ErrorCode.PARAM_TOO_LONG, "车牌号最多 " + PlateNo.MAX_LENGTH + " 个字符");
         }
         return value;
+    }
+
+    /**
+     * 解析并校验员工的车牌集合（一人多车，2026-12-11）。
+     *
+     * <p>规则：<br>
+     * ① {@code plates} 为空时按 {@code plateNo} 单车处理（兼容旧前端/Excel 导入）；<br>
+     * ② 统一成相机口径（大写、去空格、限量长），重复自动去重；<br>
+     * ③ **一个车牌只能挂一个员工**——否则车闸识别到这辆车时不知道算谁的通行记录。
+     *
+     * @param excludeId 编辑时排除自己
+     */
+    private List<String> resolvePlates(EmployeeRequest request, Long excludeId) {
+        List<String> raw = request.plates();
+        if (raw == null || raw.isEmpty()) {
+            raw = request.plateNo() == null ? List.of() : List.of(request.plateNo());
+        }
+        java.util.LinkedHashSet<String> plates = new java.util.LinkedHashSet<>();
+        for (String item : raw) {
+            String plate = normalizePlate(item);
+            if (plate != null) {
+                plates.add(plate);
+            }
+        }
+        for (String plate : plates) {
+            repository.findEmployeeIdByPlateNo(plate)
+                    .filter(owner -> !java.util.Objects.equals(owner, excludeId))
+                    .ifPresent(owner -> {
+                        String name = repository.findByIdIncludingDeleted(owner)
+                                .map(Employee::getName).orElse("其他员工");
+                        throw new BusinessException(ErrorCode.PARAM_INVALID,
+                                "车牌 " + plate + " 已绑定「" + name + "」，一辆车只能挂一个人");
+                    });
+        }
+        return new ArrayList<>(plates);
+    }
+
+    /**
+     * 恢复在职/迁移兜底：把主车牌补进 {@code employee_plate}（该员工还没有任何车牌记录时）。
+     *
+     * <p>软删除期间车牌行保留，所以正常恢复不需要补；只有「迁移前就在 employee.plate_no 上」的
+     * 历史档案会走到这里。
+     */
+    private void ensurePlates(Long employeeId, String plateNo) {
+        if (employeeId == null || plateNo == null || plateNo.isBlank()) {
+            return;
+        }
+        if (!repository.findPlateNos(employeeId).isEmpty()) {
+            return;
+        }
+        repository.replacePlateNos(employeeId, List.of(plateNo));
     }
 
     /** 部门必须存在，否则员工会挂到一个已删除/不存在的部门上。 */

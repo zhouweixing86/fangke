@@ -16,7 +16,10 @@ import java.sql.Statement;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 @Repository
@@ -301,6 +304,7 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
         // 微信绑定里的员工关联只置空、不删行（表名是 wx_binding，wx_role_binding 是历史迁移文件名）
         jdbc.update("UPDATE wx_binding SET employee_id = NULL WHERE employee_id = ?", id);
         jdbc.update("DELETE FROM employee_face WHERE employee_id = ?", id);
+        jdbc.update("DELETE FROM employee_plate WHERE employee_id = ?", id);
         jdbc.update("DELETE FROM employee WHERE id = ?", id);
     }
 
@@ -397,14 +401,23 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
             ps.setDate(index, Date.valueOf(value));
         }
     }
+    /**
+     * 车辆通行（C-68）：按车牌找在岗员工。
+     *
+     * <p>2026-12-11 起一人可登记多辆车（{@code employee_plate}），主车牌仍写在
+     * {@code employee.plate_no}（兼容旧数据），所以这里两个来源都要查。
+     */
     @Override
     public Optional<Employee> findActiveByPlateNo(String plateNo) {
         if (plateNo == null || plateNo.isBlank()) {
             return Optional.empty();
         }
-        return jdbc.query(SELECT + " WHERE e.plate_no = ? AND e.status = 1 AND e.deleted_at IS NULL "
-                                + "ORDER BY e.id DESC LIMIT 1",
-                        MAPPER, plateNo.replace(" ", "").trim().toUpperCase())
+        String plate = plateNo.replace(" ", "").trim().toUpperCase();
+        return jdbc.query(SELECT + " WHERE e.status = 1 AND e.deleted_at IS NULL AND ("
+                                + "e.plate_no = ? OR EXISTS (SELECT 1 FROM employee_plate p"
+                                + " WHERE p.employee_id = e.id AND p.plate_no = ?))"
+                                + " ORDER BY e.id DESC LIMIT 1",
+                        MAPPER, plate, plate)
                 .stream().findFirst();
     }
 
@@ -412,6 +425,88 @@ public class JdbcEmployeeRepository implements EmployeeRepository {
     public List<Employee> findActiveWithPlate() {
         return jdbc.query(SELECT + " WHERE e.status = 1 AND e.deleted_at IS NULL "
                 + "AND e.plate_no IS NOT NULL AND e.plate_no <> '' ORDER BY e.id", MAPPER);
+    }
+
+    @Override
+    public List<String> findPlateNos(Long employeeId) {
+        if (employeeId == null) {
+            return List.of();
+        }
+        return jdbc.query("SELECT plate_no FROM employee_plate WHERE employee_id = ? ORDER BY id",
+                (rs, i) -> rs.getString(1), employeeId);
+    }
+
+    @Override
+    public Map<Long, List<String>> findPlateNosByEmployeeIds(Collection<Long> employeeIds) {
+        if (employeeIds == null || employeeIds.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> ids = employeeIds.stream().filter(java.util.Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        String placeholders = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+        Map<Long, List<String>> view = new LinkedHashMap<>();
+        jdbc.query("SELECT employee_id, plate_no FROM employee_plate WHERE employee_id IN ("
+                        + placeholders + ") ORDER BY id",
+                rs -> {
+                    view.computeIfAbsent(rs.getLong("employee_id"), k -> new ArrayList<>())
+                            .add(rs.getString("plate_no"));
+                }, ids.toArray());
+        return view;
+    }
+
+    @Override
+    public void replacePlateNos(Long employeeId, List<String> plates) {
+        if (employeeId == null) {
+            return;
+        }
+        jdbc.update("DELETE FROM employee_plate WHERE employee_id = ?", employeeId);
+        if (plates == null) {
+            return;
+        }
+        for (String plate : plates) {
+            if (plate == null || plate.isBlank()) {
+                continue;
+            }
+            jdbc.update("INSERT IGNORE INTO employee_plate (employee_id, plate_no) VALUES (?, ?)",
+                    employeeId, plate.trim().toUpperCase());
+        }
+    }
+
+    @Override
+    public Optional<Long> findEmployeeIdByPlateNo(String plateNo) {
+        if (plateNo == null || plateNo.isBlank()) {
+            return Optional.empty();
+        }
+        String plate = plateNo.replace(" ", "").trim().toUpperCase();
+        List<Long> ids = jdbc.query("SELECT employee_id FROM employee_plate WHERE plate_no = ?",
+                (rs, i) -> rs.getLong(1), plate);
+        if (!ids.isEmpty()) {
+            return Optional.of(ids.get(0));
+        }
+        // 兼容迁移前就在 employee.plate_no 上的车牌
+        return jdbc.query("SELECT id FROM employee WHERE plate_no = ? AND deleted_at IS NULL "
+                        + "ORDER BY id LIMIT 1", (rs, i) -> rs.getLong(1), plate)
+                .stream().findFirst();
+    }
+
+    @Override
+    public List<EmployeePlate> listActiveVehiclePlates() {
+        return jdbc.query("""
+                        SELECT p.employee_id, p.plate_no, e.name, e.person_no, e.valid_from, e.valid_to
+                        FROM employee_plate p
+                        JOIN employee e ON e.id = p.employee_id
+                        WHERE e.status = 1 AND e.deleted_at IS NULL
+                        ORDER BY p.employee_id, p.id
+                        """,
+                (rs, i) -> new EmployeePlate(
+                        rs.getLong("employee_id"),
+                        rs.getString("plate_no"),
+                        rs.getString("name"),
+                        rs.getString("person_no"),
+                        rs.getObject("valid_from", LocalDate.class),
+                        rs.getObject("valid_to", LocalDate.class)));
     }
 
 }

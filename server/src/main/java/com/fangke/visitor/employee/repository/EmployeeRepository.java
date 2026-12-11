@@ -161,4 +161,42 @@ public interface EmployeeRepository {
     default List<Employee> findActiveWithPlate() {
         return List.of();
     }
+
+    /**
+     * 员工名下的一辆车牌（一人多车，2026-12-11）。
+     *
+     * @param validFrom 员工有效期起（为空表示不限）
+     * @param validTo   员工有效期止（为空表示不限）
+     */
+    record EmployeePlate(Long employeeId, String plateNo, String name, String personNo,
+                         java.time.LocalDate validFrom, java.time.LocalDate validTo) {
+    }
+
+    /** 某员工登记的全部车牌（按 id 顺序，第一条是主车牌）。默认空，测试替身可忽略。 */
+    default List<String> findPlateNos(Long employeeId) {
+        return List.of();
+    }
+
+    /** 批量取车牌：列表页一次查完，避免逐行 N+1。 */
+    default java.util.Map<Long, List<String>> findPlateNosByEmployeeIds(java.util.Collection<Long> employeeIds) {
+        return java.util.Map.of();
+    }
+
+    /** 覆盖某员工的车牌集合（先删后插）。 */
+    default void replacePlateNos(Long employeeId, List<String> plates) {
+    }
+
+    /** 车牌被谁占用（含停用，不含彻底删除）：新建/编辑时校验「一个车牌只能挂一个人」。 */
+    default java.util.Optional<Long> findEmployeeIdByPlateNo(String plateNo) {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * 全部在职员工的车辆清单（车闸白名单来源）：一人多车会展开成多行。
+     *
+     * <p>默认返回空，调用方会自动回退到 {@link #findActiveWithPlate()}。
+     */
+    default List<EmployeePlate> listActiveVehiclePlates() {
+        return List.of();
+    }
 }

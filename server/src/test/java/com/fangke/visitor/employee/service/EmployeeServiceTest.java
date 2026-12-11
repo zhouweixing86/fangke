@@ -51,6 +51,37 @@ class EmployeeServiceTest {
     static class InMemoryEmployeeRepository implements EmployeeRepository {
         final Map<Long, Employee> store = new LinkedHashMap<>();
         final AtomicLong seq = new AtomicLong();
+        /** 一人多车（2026-12-11） */
+        final Map<Long, List<String>> plates = new LinkedHashMap<>();
+
+        @Override
+        public List<String> findPlateNos(Long employeeId) {
+            return plates.getOrDefault(employeeId, List.of());
+        }
+
+        @Override
+        public java.util.Map<Long, List<String>> findPlateNosByEmployeeIds(java.util.Collection<Long> employeeIds) {
+            java.util.Map<Long, List<String>> view = new LinkedHashMap<>();
+            for (Long id : employeeIds) {
+                if (plates.containsKey(id)) {
+                    view.put(id, plates.get(id));
+                }
+            }
+            return view;
+        }
+
+        @Override
+        public void replacePlateNos(Long employeeId, List<String> values) {
+            plates.put(employeeId, values == null ? List.of() : List.copyOf(values));
+        }
+
+        @Override
+        public Optional<Long> findEmployeeIdByPlateNo(String plateNo) {
+            return plates.entrySet().stream()
+                    .filter(e -> e.getValue().contains(plateNo))
+                    .map(java.util.Map.Entry::getKey)
+                    .findFirst();
+        }
 
         @Override
         public long nextPersonSeq() {
@@ -602,5 +633,37 @@ class EmployeeServiceTest {
         assertEquals(ErrorCode.PARAM_INVALID.code(), err.getCode());
         assertTrue(err.getMessage().contains("手机号"), err.getMessage());
         assertTrue(err.getMessage().contains(old.getName()), err.getMessage());
+    }
+
+    @Test
+    @DisplayName("一人多车：保存全部车牌，主车牌取第一个；车牌被他人占用时报错")
+    void multiplePlatesPerEmployee() {
+        Employee e = service.create(new EmployeeRequest("000501", "多车员工", 1L, null, "工程师",
+                VALID_PHONE, VALID_ID_CARD, LocalDate.of(2026, 1, 1), LocalDate.of(2028, 12, 31),
+                null, null, List.of("黑A11111", "黑A22222", " 黑a22222 ")), 1L);
+
+        assertEquals("黑A11111", e.getPlateNo(), "主车牌取第一个");
+        assertEquals(List.of("黑A11111", "黑A22222"), repo.findPlateNos(e.getId()), "重复车牌自动去重");
+        assertEquals(List.of("黑A11111", "黑A22222"), service.view(e.getId()).plates());
+
+        BusinessException err = assertThrows(BusinessException.class,
+                () -> service.create(new EmployeeRequest("000502", "抢车员工", 1L, null, "工程师",
+                        "13900000009", null, null, null, null, null, List.of("黑A22222")), 1L));
+        assertEquals(ErrorCode.PARAM_INVALID.code(), err.getCode());
+        assertTrue(err.getMessage().contains("黑A22222"), err.getMessage());
+        assertTrue(err.getMessage().contains("多车员工"), err.getMessage());
+    }
+
+    @Test
+    @DisplayName("编辑员工时可以增减车牌，主车牌跟着第一个走")
+    void updateReplacesPlates() {
+        Employee e = service.create(new EmployeeRequest("000503", "换车员工", 1L, null, "工程师",
+                VALID_PHONE, null, null, null, null, null, List.of("黑A33333")), 1L);
+
+        service.update(e.getId(), new EmployeeRequest("000503", "换车员工", 1L, null, "工程师",
+                VALID_PHONE, null, null, null, null, null, List.of("黑A44444", "黑A33333")), 1L);
+
+        assertEquals(List.of("黑A44444", "黑A33333"), repo.findPlateNos(e.getId()));
+        assertEquals("黑A44444", repo.findById(e.getId()).orElseThrow().getPlateNo());
     }
 }

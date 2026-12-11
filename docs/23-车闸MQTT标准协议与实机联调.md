@@ -203,7 +203,7 @@ Invoke-WebRequest -Uri 'http://<ip>/Signalway.fcgi?命令' -Method Post -Body ([
 
 定时对账 `VehicleMqttPlateSyncJob`（默认 20 秒一轮，`fangke.vehicle.mqtt.sync-ms`）：
 
-- **期望清单** = 在职员工车牌（`employee.status=1`）+ **当天**已授权访客车牌（`appointment.status in (35,40)` 且 `start_time` 在当天）；
+- **期望清单** = 在职员工名下**全部车牌**（`employee_plate` JOIN `employee.status=1`，一人多车会展开多条）+ **当天**已授权访客车牌（`appointment.status in (35,40)` 且 `start_time` 在当天）；
 - 与 `vehicle_mqtt_plate_state`（按设备+车牌记指纹）做差分：
   - 新车牌 / 内容变了（有效期等） → `AddCarInfo`；
   - 清单里没有（员工停用/删车牌、访客过期/取消） → `DeleteCarInfo`；
