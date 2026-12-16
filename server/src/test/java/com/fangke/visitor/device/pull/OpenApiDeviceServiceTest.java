@@ -216,8 +216,8 @@ class OpenApiDeviceServiceTest {
 
         assertEquals(1, index.size());
         assertEquals("110101199003070011", index.get(0).get("idno"));
-        // personVer = PERSON_VER_BASE(1000) + 授权 id，基数用于下发口径变化时强制设备刷新
-        assertEquals(1001, index.get(0).get("personVer"));
+        // personVer = PERSON_VER_BASE(1001) + 授权 id，基数用于下发口径变化时强制设备刷新
+        assertEquals(1002, index.get(0).get("personVer"));
     }
 
     @Test
@@ -258,6 +258,113 @@ class OpenApiDeviceServiceTest {
         service.syncWhiteResult(device(), "110101199003070011", 0, 0, "ok");
 
         assertEquals(2, cmdRepo.rows.get(0).status());
+    }
+
+    /* ---------------- 员工/访客同证件号重叠（2026-12-16） ---------------- */
+
+    private static final String OVERLAP_IDNO = "230106197404011434";
+
+    private Employee stubEmployee(Long id, String personNo, String name) {
+        Employee e = new Employee();
+        e.setId(id);
+        e.setPersonNo(personNo);
+        e.setName(name);
+        e.setIdCardEnc(crypto.encrypt(OVERLAP_IDNO));
+        return e;
+    }
+
+    private Visitor stubVisitor(Long id, String personNo, String name) {
+        Visitor v = new Visitor();
+        v.setId(id);
+        v.setPersonNo(personNo);
+        v.setName(name);
+        v.setIdCardEnc(crypto.encrypt(OVERLAP_IDNO));
+        return v;
+    }
+
+    /** 员工授权 33（id 小）与访客授权 187（id 大）同证件号：历史数据里按 id 倒序会先命中访客。 */
+    private void stubOverlap() {
+        AccessGrant employeeGrant = grant(33L, AccessGrant.SUBJECT_EMPLOYEE, 90L, "E000008");
+        AccessGrant visitorGrant = grant(187L, AccessGrant.SUBJECT_VISITOR, 65L, "V202612150001");
+        when(grantRepo.search(null, AccessGrant.STATUS_ACTIVE, 0, 2000))
+                .thenReturn(List.of(visitorGrant, employeeGrant));
+        Employee employee = stubEmployee(90L, "E000008", "王越雷");
+        Visitor visitor = stubVisitor(65L, "V202612150001", "王越雷(访客)");
+        when(employeeRepo.findById(90L)).thenReturn(Optional.of(employee));
+        when(employeeRepo.findByPersonNo("E000008")).thenReturn(Optional.of(employee));
+        when(employeeRepo.findByIdCardHmac(anyString())).thenReturn(Optional.of(employee));
+        when(visitorRepo.findById(65L)).thenReturn(Optional.of(visitor));
+        when(visitorRepo.findByPersonNo("V202612150001")).thenReturn(Optional.of(visitor));
+        when(visitorRepo.findByIdCardHmac(anyString())).thenReturn(Optional.of(visitor));
+    }
+
+    @Test
+    @DisplayName("员工与访客同证件号：名单索引/详情/回执一律以员工为准")
+    void employeeWinsOverVisitor() {
+        stubOverlap();
+
+        List<Map<String, Object>> index = service.personIndex(device());
+        assertEquals(1, index.size(), "同一证件号在名单索引里只出现一次");
+        assertEquals(1034, index.get(0).get("personVer"), "员工授权排前：personVer 取员工那条（1001 + 33）");
+
+        Map<String, Object> detail = service.personDetail(device(), OVERLAP_IDNO);
+        assertEquals("员工", detail.get("groupSuffix"), "详情要按员工下发，不能按访客");
+
+        cmdRepo.enqueue(1L, PullCommandRepository.TYPE_ADD_PERSON, 5, "{\"personNo\":\"E000008\"}", null);
+        service.syncWhiteResult(device(), OVERLAP_IDNO, 0, 0, "添加成功");
+        assertEquals(2, cmdRepo.rows.get(0).status(), "回执要收掉员工名下的那条指令");
+    }
+
+    @Test
+    @DisplayName("回执候选兜底：员工在册时，访客名下的待办也能被同一次回执收掉")
+    void ackFallsBackToVisitorCandidate() {
+        stubOverlap();
+        cmdRepo.enqueue(1L, PullCommandRepository.TYPE_DEL_PERSON, 5, "{\"personNo\":\"V202612150001\"}", null);
+
+        service.syncWhiteResult(device(), OVERLAP_IDNO, 2, 0, "");
+
+        assertEquals(2, cmdRepo.rows.get(0).status(), "不能因为反查成员工编号就匹配不到访客指令、卡到超时");
+    }
+
+    @Test
+    @DisplayName("访客授权已过期（还没到 7 天清理期）时不参与匹配，以员工授权为准")
+    void expiredVisitorGrantIgnored() {
+        AccessGrant employeeGrant = grant(33L, AccessGrant.SUBJECT_EMPLOYEE, 90L, "E000008");
+        AccessGrant expiredVisitorGrant = new AccessGrant(187L, AccessGrant.SUBJECT_VISITOR, 65L,
+                "V202612150001", 87L, 1L, LocalDateTime.now().minusDays(3),
+                LocalDateTime.now().minusDays(1), AccessGrant.STATUS_ACTIVE);
+        when(grantRepo.search(null, AccessGrant.STATUS_ACTIVE, 0, 2000))
+                .thenReturn(List.of(expiredVisitorGrant, employeeGrant));
+        when(employeeRepo.findById(90L)).thenReturn(Optional.of(stubEmployee(90L, "E000008", "王越雷")));
+
+        List<Map<String, Object>> index = service.personIndex(device());
+        assertEquals(1, index.size(), "只剩员工那条");
+        assertEquals(1034, index.get(0).get("personVer"));
+    }
+
+    @Test
+    @DisplayName("删除名单：同证件号还有员工生效授权时不删设备，避免把在册员工一起删掉")
+    void deleteSkippedWhenSameIdnoStillActive() {
+        stubOverlap();
+        cmdRepo.enqueue(1L, PullCommandRepository.TYPE_DEL_PERSON, 5, "{\"personNo\":\"V202612150001\"}", null);
+
+        List<Map<String, Object>> list = service.claimPersonChanges(device(), PullCommandRepository.TYPE_DEL_PERSON);
+
+        assertTrue(list.isEmpty(), "同证件号仍有生效名单：不能下发删除");
+        assertEquals(2, cmdRepo.rows.get(0).status(), "指令直接收掉，不能留着反复重试");
+    }
+
+    @Test
+    @DisplayName("黑名单名单删除不受「同证件号仍有生效名单」限制")
+    void blacklistDeleteStillDelivered() {
+        stubOverlap();
+        cmdRepo.enqueue(1L, PullCommandRepository.TYPE_DEL_PERSON, 5,
+                "{\"personNo\":\"" + OVERLAP_IDNO + "\",\"idno\":\"" + OVERLAP_IDNO + "\",\"usertype\":\"black\"}", null);
+
+        List<Map<String, Object>> list = service.claimPersonChanges(device(), PullCommandRepository.TYPE_DEL_PERSON);
+
+        assertEquals(1, list.size(), "黑名单删除要照常下发");
+        assertEquals(OVERLAP_IDNO, list.get(0).get("idno"));
     }
 
     @Test
@@ -324,7 +431,7 @@ class OpenApiDeviceServiceTest {
 
     private AccessGrant grant(Long id, int subjectType, Long subjectId, String personNo) {
         return new AccessGrant(id, subjectType, subjectId, personNo, 100L, 1L,
-                LocalDateTime.of(2026, 11, 19, 0, 0), LocalDateTime.of(2026, 11, 19, 23, 59, 59),
+                LocalDateTime.of(2026, 11, 19, 0, 0), LocalDateTime.of(2037, 1, 1, 0, 0),
                 AccessGrant.STATUS_ACTIVE);
     }
 

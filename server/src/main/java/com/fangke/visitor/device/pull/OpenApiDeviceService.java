@@ -1,6 +1,7 @@
 package com.fangke.visitor.device.pull;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fangke.visitor.admin.repository.AdminBlacklistRepository;
 import com.fangke.visitor.appointment.model.Visitor;
 import com.fangke.visitor.appointment.repository.BlacklistRepository;
@@ -33,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -55,6 +57,7 @@ public class OpenApiDeviceService {
 
     private static final Logger log = LoggerFactory.getLogger(OpenApiDeviceService.class);
     private static final DateTimeFormatter DATETIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     /** 单次交付给设备的名单条数上限（避免响应体过大）。 */
     private static final int MAX_BATCH = 100;
@@ -263,6 +266,8 @@ public class OpenApiDeviceService {
         List<PullCommandRepository.Row> rows = commandRepository.listPending(device.getId(), cmdType, MAX_BATCH);
         List<Map<String, Object>> list = new ArrayList<>();
         List<Long> ids = new ArrayList<>();
+        Set<String> activeIdnos = PullCommandRepository.TYPE_DEL_PERSON.equals(cmdType)
+                ? activeIdnos(device) : Set.of();
         for (PullCommandRepository.Row row : rows) {
             String personNo = personNoOf(row.payload());
             if (personNo == null) {
@@ -272,6 +277,14 @@ public class OpenApiDeviceService {
             // 删除指令下发时授权已经撤销，build() 必然返回 null；此时必须回退到档案里查证件号，
             // 否则拿 personNo（如 E000001）当 idno 告诉设备删人，设备找不到这条 → 人删不掉
             String idno = view == null ? idnoOfPerson(personNo) : view.idno();
+            // 同一证件号还有生效名单（同一人既是员工又是访客，访客授权到期/被撤）：设备名单按证件号索引，
+            // 删了会把在册的员工一起删掉 → 这条删除不下发，直接收掉（黑名单指令按证件号删黑名单，不受此限）
+            if (activeIdnos.contains(idno) && !isBlacklistPayload(row.payload())) {
+                commandRepository.markDone(List.of(row.id()), 2, "同证件号仍有生效名单，跳过删除");
+                log.info("跳过删除名单 device={} personNo={}：同证件号仍有生效名单",
+                        device.getDeviceSn(), personNo);
+                continue;
+            }
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("idno", idno);
             if (!PullCommandRepository.TYPE_DEL_PERSON.equals(cmdType)) {
@@ -365,12 +378,12 @@ public class OpenApiDeviceService {
                 default -> PullCommandRepository.TYPE_ADD_PERSON;
             };
         }
-        String personNo = personNoByIdno(device, idno);
-        int affected = commandRepository.markDoneByPerson(device.getId(), cmdType, personNo, status, msg);
-        // 黑名单指令的 personNo 存的是证件号：同一个人既是员工/访客又被拉黑时，
-        // findByIdno 会解析出人员编号，按编号匹配不到，这里再用证件号兜一次
-        if (affected == 0 && !personNo.equals(idno)) {
-            affected = commandRepository.markDoneByPerson(device.getId(), cmdType, idno, status, msg);
+        int affected = 0;
+        for (String candidate : ackCandidates(device, idno)) {
+            affected = commandRepository.markDoneByPerson(device.getId(), cmdType, candidate, status, msg);
+            if (affected > 0) {
+                break;
+            }
         }
         log.info("名单回执 device={} idno={} type={} code={} msg={} 更新队列 {} 条",
                 device.getDeviceSn(), idno, resultType, resultCode, msg, affected);
@@ -459,9 +472,30 @@ public class OpenApiDeviceService {
 
     private List<AccessGrant> activeGrants(Device device) {
         Long gateId = device.getGateId() == null ? 1L : device.getGateId();
-        return grantRepository.search(null, AccessGrant.STATUS_ACTIVE, 0, 2000).stream()
+        LocalDateTime now = LocalDateTime.now();
+        List<AccessGrant> valid = grantRepository.search(null, AccessGrant.STATUS_ACTIVE, 0, 2000).stream()
                 .filter(g -> gateId.equals(g.gateId()))
+                // 已到期但清理任务（过期 7 天后才清）还没来得及置「已过期」的授权不参与名单/回执匹配
+                .filter(g -> g.validTo() == null || !g.validTo().isBefore(now))
                 .toList();
+        // 同一证件号既是员工又是访客时以员工为准：员工授权排前面，
+        // 名单索引 / 详情 / 回执反查先命中的就是员工（2026-12-16）
+        List<AccessGrant> ordered = new ArrayList<>(valid.size());
+        valid.stream().filter(g -> g.subjectType() == AccessGrant.SUBJECT_EMPLOYEE).forEach(ordered::add);
+        valid.stream().filter(g -> g.subjectType() != AccessGrant.SUBJECT_EMPLOYEE).forEach(ordered::add);
+        return ordered;
+    }
+
+    /** 该设备当前应有的名单证件号集合（生效授权）。 */
+    private Set<String> activeIdnos(Device device) {
+        Set<String> idnos = new HashSet<>();
+        for (AccessGrant grant : activeGrants(device)) {
+            PersonView view = build(grant);
+            if (view != null && view.idno() != null && !view.idno().isBlank()) {
+                idnos.add(view.idno());
+            }
+        }
+        return idnos;
     }
 
     private PersonView build(String personNo, Device device) {
@@ -495,32 +529,32 @@ public class OpenApiDeviceService {
     }
 
     /**
-     * 证件号 → 人员编号（设备回执匹配队列指令用）。
+     * 设备回执的证件号 → 候选人员编号（按优先级）：员工 > 访客 > 证件号本身。
      *
-     * <p>顺序：生效授权（白名单在册）→ 员工档案 → 访客档案 → 原样返回证件号（黑名单指令就是这种）。
-     * 停用员工的删除回执走"授权已撤销"，靠员工档案这一层兜住，否则指令会一直卡在"执行中"。
+     * <p>回执只带证件号；同一证件号可能同时挂在员工和访客两套档案下（历史遗留的重叠数据），
+     * 员工优先（2026-12-16）：生效授权里员工名下的人排前面，访客排后面；都不在册时按证件号摘要
+     * 查员工档案、访客档案；最后把证件号本身作为候选（黑名单指令的 payload 就是证件号）。
+     * 停用员工的删除回执走「授权已撤销」，靠员工档案那一层兜住，否则指令会一直卡在「执行中」。
      */
-    private String personNoByIdno(Device device, String idno) {
+    private List<String> ackCandidates(Device device, String idno) {
         if (idno == null || idno.isBlank()) {
-            return idno;
+            return List.of();
         }
-        PersonView view = findByIdno(device, idno);
-        if (view != null) {
-            return view.personNo();
+        LinkedHashSet<String> candidates = new LinkedHashSet<>();
+        for (AccessGrant grant : activeGrants(device)) {
+            PersonView view = build(grant);
+            if (view != null && idno.equals(view.idno())) {
+                candidates.add(view.personNo());
+            }
         }
         String plain = idno.trim();
-        for (String candidate : new String[]{plain, plain.toUpperCase()}) {
-            String hmac = crypto.hmac(candidate);
-            Optional<Employee> employee = employeeRepository.findByIdCardHmac(hmac);
-            if (employee.isPresent()) {
-                return employee.get().getPersonNo();
-            }
-            Optional<Visitor> visitor = visitorRepository.findByIdCardHmac(hmac);
-            if (visitor.isPresent()) {
-                return visitor.get().getPersonNo();
-            }
+        for (String value : new String[]{plain, plain.toUpperCase()}) {
+            String hmac = crypto.hmac(value);
+            employeeRepository.findByIdCardHmac(hmac).ifPresent(e -> candidates.add(e.getPersonNo()));
+            visitorRepository.findByIdCardHmac(hmac).ifPresent(v -> candidates.add(v.getPersonNo()));
         }
-        return idno;
+        candidates.add(idno);
+        return List.copyOf(candidates);
     }
 
     private PersonView findByIdno(Device device, String idno) {
@@ -641,11 +675,23 @@ public class OpenApiDeviceService {
             return null;
         }
         try {
-            JsonNode node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(payload);
+            JsonNode node = JSON.readTree(payload);
             JsonNode personNo = node.get("personNo");
             return personNo == null || personNo.isNull() ? null : personNo.asText();
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /** 黑名单指令的 payload 带 {@code usertype=black}，personNo 存的是证件号。 */
+    private boolean isBlacklistPayload(String payload) {
+        if (payload == null || payload.isBlank()) {
+            return false;
+        }
+        try {
+            return "black".equals(JSON.readTree(payload).path("usertype").asText(null));
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -696,8 +742,11 @@ public class OpenApiDeviceService {
      * <p>设备用 {@code personVer} 判断"这个人要不要重新拉详情"，值没变就跳过。
      * 下发口径变化时（例如名单类型从统一 white 改成访客 visitor）递增这个基数，
      * 强制设备刷新一遍，否则设备会认为名单没变化、继续用旧类型。
+     *
+     * <p>2026-12-16：员工/访客同证件号重叠期间，设备上部分人的详情是按访客取的有效期（已过期），
+     * 基数 1000 → 1001 让这些人在下次同步时强制重拉员工详情。
      */
-    private static final int PERSON_VER_BASE = 1000;
+    private static final int PERSON_VER_BASE = 1001;
 
     private int personVer(AccessGrant grant) {
         Long id = grant.id();
