@@ -30,6 +30,8 @@ public class AppAuthInterceptor implements HandlerInterceptor {
     public static final String ATTR_ROLE = "app.role";
     public static final String ATTR_SUBJECT_ID = "app.subjectId";
     public static final String ATTR_PHONE = "app.phone";
+    /** 微信登录的 openid（2026-12-16）；后台账号/手机号登录没有该 claim 时为 null */
+    public static final String ATTR_OPENID = "app.openid";
     /** 微信角色绑定 ID（V29）；未绑定为 null */
     public static final String ATTR_BIND_ID = "app.bindId";
     /** token 里的全部身份：APP_VISITOR/APP_EMPLOYEE + APP_APPROVER + 后台角色编码 */
@@ -81,6 +83,8 @@ public class AppAuthInterceptor implements HandlerInterceptor {
         request.setAttribute(ATTR_ROLE, role);
         request.setAttribute(ATTR_SUBJECT_ID, uid.longValue());
         request.setAttribute(ATTR_PHONE, claims.get("sub") instanceof String s ? s : null);
+        request.setAttribute(ATTR_OPENID,
+                claims.get("openid") instanceof String s && !s.isBlank() ? s : null);
         request.setAttribute(ATTR_ROLES, roles);
         Object bindId = claims.get("bindId");
         request.setAttribute(ATTR_BIND_ID,
@@ -126,6 +130,12 @@ public class AppAuthInterceptor implements HandlerInterceptor {
     public static String phone(HttpServletRequest request) {
         Object phone = request.getAttribute(ATTR_PHONE);
         return phone instanceof String s ? s : null;
+    }
+
+    /** 微信登录的 openid（token claim；2026-12-16）：「我的预约」归属判定用。 */
+    public static String openid(HttpServletRequest request) {
+        Object openid = request.getAttribute(ATTR_OPENID);
+        return openid instanceof String s && !s.isBlank() ? s : null;
     }
 
     /** token 里的全部身份（含后台角色编码）。 */

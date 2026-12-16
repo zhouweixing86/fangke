@@ -43,13 +43,23 @@ public class JwtService {
      * @param bindId 微信角色绑定 ID（V29），小程序审批接口据此取已授予角色；后台账号传 {@code null}
      */
     public String issue(long userId, String username, List<String> roles, Long bindId) {
+        return issue(userId, username, roles, bindId, null);
+    }
+
+    /**
+     * @param openid 小程序微信登录的 openid（2026-12-16）：「我的预约」据此找自己提交的单 / 名下访客档案；
+     *               后台账号与手机号登录传 {@code null}（字段不出现在 token 里）
+     */
+    public String issue(long userId, String username, List<String> roles, Long bindId, String openid) {
         String header = encode("{\"alg\":\"HS256\",\"typ\":\"JWT\"}");
+        String openidClaim = openid == null || openid.isBlank() ? "" : ",\"openid\":\"" + escape(openid) + "\"";
         String payload = encode(String.format(
-                "{\"uid\":%d,\"sub\":\"%s\",\"roles\":[%s],\"bindId\":%d,\"exp\":%d}",
+                "{\"uid\":%d,\"sub\":\"%s\",\"roles\":[%s],\"bindId\":%d%s,\"exp\":%d}",
                 userId,
                 escape(username),
                 roles.stream().map(r -> "\"" + escape(r) + "\"").reduce((a, b) -> a + "," + b).orElse(""),
                 bindId == null ? 0L : bindId,
+                openidClaim,
                 Instant.now().getEpochSecond() + ttlSeconds));
         String signingInput = header + "." + payload;
         return signingInput + "." + encode(sign(signingInput));

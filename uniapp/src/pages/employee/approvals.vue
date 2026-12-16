@@ -1,9 +1,9 @@
 <template>
   <view class="page">
-    <!-- 订阅消息授权必须由用户点击触发（微信限制），做成可点横幅 -->
-    <view v-if="needSub" class="sub-bar" @click="onSubscribe">
-      <text class="sub-text">开启微信提醒，有新待办第一时间收到</text>
-      <text class="sub-btn">开启</text>
+    <!-- 订阅消息授权必须由用户点击触发（微信限制）：常驻可点横幅，每点一次 +1 条提醒额度 -->
+    <view v-if="SUB_TODO" class="sub-bar" @click="onSubscribe">
+      <text class="sub-text">开启「待审批」微信提醒：微信规定一次授权只能收 1 条，多点几次可多备几条额度</text>
+      <text class="sub-btn">{{ subscribeTimes > 0 ? '再点 +1' : '开启' }}</text>
     </view>
 
     <view class="stats">
@@ -87,7 +87,7 @@ import {
 } from '@/api'
 import type { MyApprovalDone, MyNotification, TodoView } from '@/api/types'
 import { ensureVisitorLogin } from '@/utils/visitor'
-import { accumulateSubscribe, isSubscribeAccepted, markSubscribeResult } from '@/utils/ui'
+import { markSubscribeResult, requestOneSubscribe, showToast } from '@/utils/ui'
 
 type Tab = 'todo' | 'done' | 'msg'
 type Row = (TodoView & { actionText?: string; actedAt?: string; comment?: string; nodeName?: string })
@@ -122,8 +122,6 @@ async function load() {
     await ensureVisitorLogin()
     const count = await myApprovalCount()
     pending.value = count.pending || 0
-    // 有待办才提示授权：一次性订阅一条授权只能发一条，所以每次进页面（间隔 4 小时）都能补一次额度
-    refreshNeedSub()
     await loadStats()
     // 未读角标与当前 tab 无关：进页面就能看到有没有新消息
     try {
@@ -189,48 +187,29 @@ function open(item: Row) {
 }
 
 /**
- * 订阅消息授权（docs/26 B1）：模板 ID 来自构建环境变量，没配就跳过。
- * 微信要求 requestSubscribeMessage 必须由用户点击触发，所以这里是横幅按钮而不是自动弹。
+ * 订阅消息授权（docs/26 B1）：模板 ID 来自构建环境变量，没配就不显示。
  *
- * <p>一次性订阅「一次授权只能收一条」，所以策略是：**有待办 + 距上次授权超过 4 小时**就提示一次，
- * 让审批人一天里多点几次补额度；没有待办时不打扰。
+ * <p>微信一次性订阅规则「一次授权 = 一条额度」，收完一条额度就没了，必须用户再点一次。
+ * 微信又只允许在用户点击里调 requestSubscribeMessage（onShow 静默调会失败，2026-12-16 实测
+ * 收完第一条后再也收不到就是这个原因），所以这里是**常驻**的可点横幅：每点一次 +1 条。
  */
 const SUB_TODO = import.meta.env.VITE_WX_SUB_TODO || ''
-const SUB_COOLDOWN_MS = 4 * 3600 * 1000
-const needSub = ref(false)
+const subscribeTimes = ref(0)
 
-function refreshNeedSub() {
-  if (!SUB_TODO) {
-    needSub.value = false
-    return
+async function onSubscribe() {
+  const res = await requestOneSubscribe(SUB_TODO)
+  markSubscribeResult(SUB_TODO, res)
+  if (res === 'accept') {
+    subscribeTimes.value += 1
+    showToast('已开启：本次 +1 条微信提醒额度，可再点几次多备几条')
+  } else if (res === 'reject' || res === 'ban') {
+    showToast('未开启，可在右上角「···」→ 设置里允许订阅消息')
+  } else if (res === 'fail') {
+    showToast('开启失败，请稍后再点一次')
   }
-  const last = Number(uni.getStorageSync('wx_sub_todo_at') || 0)
-  // 已经长期同意过的，就不再打扰横幅，靠静默累积补额度
-  needSub.value = pending.value > 0 && !isSubscribeAccepted(SUB_TODO)
-    && (Date.now() - last > SUB_COOLDOWN_MS)
-}
-
-function onSubscribe() {
-  // #ifdef MP-WEIXIN
-  uni.requestSubscribeMessage({
-    tmplIds: [SUB_TODO],
-    success: (res: Record<string, string>) => {
-      markSubscribeResult(SUB_TODO, res?.[SUB_TODO])
-    },
-    complete: () => {
-      uni.setStorageSync('wx_sub_todo_at', Date.now())
-      needSub.value = false
-    }
-  })
-  // #endif
-  // #ifndef MP-WEIXIN
-  needSub.value = false
-  // #endif
 }
 
 onShow(() => {
-  // 已同意过的用户：每次进页面静默补一条额度（不弹窗），抵近长期订阅
-  accumulateSubscribe([SUB_TODO])
   load()
 })
 onPullDownRefresh(async () => {

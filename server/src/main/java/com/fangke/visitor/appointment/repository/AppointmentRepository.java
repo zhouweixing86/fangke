@@ -55,6 +55,36 @@ public interface AppointmentRepository {
                 .count();
     }
 
+    /**
+     * 「我的预约」归属集合（2026-12-16）：自己名下的访客档案（{@code visitorId}）
+     * <b>加上</b> 自己微信提交的单（{@code wxOpenid}）。
+     *
+     * <p>以前只按访客档案查，而档案的 {@code wx_openid} 是单一槽位、谁提交谁抢占，
+     * 结果原微信看不到自己的单、提交别人身份证的人反而继承了那人的全部历史。
+     * 默认实现只在内存过滤 {@code findByVisitor}（测试替身够用，查不到跨档案的代约单）；
+     * 生产实现见 {@link JdbcAppointmentRepository}（SQL 直接 OR）。
+     */
+    default List<Appointment> findByOwner(Long visitorId, String wxOpenid, List<Integer> statuses,
+                                          int offset, int limit) {
+        if (wxOpenid == null || wxOpenid.isBlank()) {
+            return findByVisitorStatuses(visitorId, statuses, offset, limit);
+        }
+        return findByVisitorStatuses(visitorId, statuses, 0, Integer.MAX_VALUE).stream()
+                .filter(a -> wxOpenid.equals(a.getWxOpenid()))
+                .skip(Math.max(offset, 0))
+                .limit(Math.max(limit, 0))
+                .toList();
+    }
+
+    default long countByOwner(Long visitorId, String wxOpenid, List<Integer> statuses) {
+        if (wxOpenid == null || wxOpenid.isBlank()) {
+            return countByVisitorStatuses(visitorId, statuses);
+        }
+        return findByVisitorStatuses(visitorId, statuses, 0, Integer.MAX_VALUE).stream()
+                .filter(a -> wxOpenid.equals(a.getWxOpenid()))
+                .count();
+    }
+
     /** 同一访客是否已有进行中的预约（BR-P 系列：不允许重复提交）。 */
     Optional<Appointment> findInProgress(Long visitorId);
 

@@ -23,7 +23,7 @@ import java.util.Optional;
 public class JdbcAppointmentRepository implements AppointmentRepository {
 
     private static final String SELECT = """
-            SELECT id, appointment_no, source, visitor_id, visit_employee_id, visit_phone_enc, visit_phone_mask,
+            SELECT id, appointment_no, source, visitor_id, wx_openid, visit_employee_id, visit_phone_enc, visit_phone_mask,
                    visitor_type, purpose, area_id, cause_id, dept_id, dept_ids, company, position, period, plate_no, department, remark,
                    gate_id, gate_scope,
                    start_time, end_time,
@@ -41,6 +41,7 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
             a.setAppointmentNo(rs.getString("appointment_no"));
             a.setSource(rs.getInt("source"));
             a.setVisitorId(rs.getLong("visitor_id"));
+            a.setWxOpenid(rs.getString("wx_openid"));
             long empId = rs.getLong("visit_employee_id");
             a.setVisitEmployeeId(rs.wasNull() ? null : empId);
             a.setVisitPhoneEnc(rs.getBytes("visit_phone_enc"));
@@ -100,18 +101,19 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement ps = connection.prepareStatement("""
-                    INSERT INTO appointment (appointment_no, source, visitor_id, visit_employee_id,
+                    INSERT INTO appointment (appointment_no, source, visitor_id, wx_openid, visit_employee_id,
                     visit_phone_enc, visit_phone_mask, visitor_type, purpose, area_id, cause_id, dept_id, dept_ids, company, position, period,
                         plate_no, department, remark,
                         gate_id, gate_scope, start_time, end_time, mate_mode, mate_count,
                         qr_requested, qr_approved, qr_approved_by, qr_approved_at,
                         approval_level, status)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, Statement.RETURN_GENERATED_KEYS);
             int i = 1;
             ps.setString(i++, a.getAppointmentNo());
             ps.setInt(i++, a.getSource());
             ps.setLong(i++, a.getVisitorId());
+            ps.setString(i++, a.getWxOpenid());
             setNullableLong(ps, i++, a.getVisitEmployeeId());
             setNullableBytes(ps, i++, a.getVisitPhoneEnc());
             ps.setString(i++, a.getVisitPhoneMask());
@@ -229,6 +231,38 @@ public class JdbcAppointmentRepository implements AppointmentRepository {
         args.add(limit);
         args.add(offset);
         return jdbc.query(sql.toString(), MAPPER, args.toArray());
+    }
+
+    @Override
+    public List<Appointment> findByOwner(Long visitorId, String wxOpenid, List<Integer> statuses,
+                                         int offset, int limit) {
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder(SELECT)
+                .append(" WHERE (visitor_id = ? OR wx_openid = ?)");
+        args.add(visitorId == null ? -1L : visitorId);
+        args.add(wxOpenid == null ? "" : wxOpenid);
+        if (statuses != null && !statuses.isEmpty()) {
+            sql.append(" AND status IN (").append(placeholders(statuses.size())).append(")");
+            args.addAll(statuses);
+        }
+        sql.append(" ORDER BY id DESC LIMIT ? OFFSET ?");
+        args.add(limit);
+        args.add(offset);
+        return jdbc.query(sql.toString(), MAPPER, args.toArray());
+    }
+
+    @Override
+    public long countByOwner(Long visitorId, String wxOpenid, List<Integer> statuses) {
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT COUNT(1) FROM appointment WHERE (visitor_id = ? OR wx_openid = ?)");
+        args.add(visitorId == null ? -1L : visitorId);
+        args.add(wxOpenid == null ? "" : wxOpenid);
+        if (statuses != null && !statuses.isEmpty()) {
+            sql.append(" AND status IN (").append(placeholders(statuses.size())).append(")");
+            args.addAll(statuses);
+        }
+        Long count = jdbc.queryForObject(sql.toString(), Long.class, args.toArray());
+        return count == null ? 0 : count;
     }
 
     @Override

@@ -71,6 +71,11 @@ public class AppAuthController {
         view.put("bound", result.bound());
         view.put("mock", result.mock());
         view.put("expiresInSeconds", result.expiresInSeconds());
+        // 2026-12-16：之前漏了下面三个字段，小程序静默重新登录后本地丢失「审批人」身份
+        // （首页「我的审批」入口消失、ensureVisitorLogin 反复重登）
+        view.put("roleCodes", result.roleCodes());
+        view.put("approver", result.approver());
+        view.put("bindingId", result.bindingId());
         return ApiResponse.ok(view);
     }
 }

@@ -41,6 +41,8 @@ public class Appointment {
     private String appointmentNo;
     private int source;
     private Long visitorId;
+    /** 提交预约的微信 openid（「我的预约」归属；2026-12-16）：不随访客档案主微信改绑 */
+    private String wxOpenid;
     private Long visitEmployeeId;
     private byte[] visitPhoneEnc;
     private String visitPhoneMask;
@@ -139,6 +141,14 @@ public class Appointment {
 
     public void setVisitorId(Long visitorId) {
         this.visitorId = visitorId;
+    }
+
+    public String getWxOpenid() {
+        return wxOpenid;
+    }
+
+    public void setWxOpenid(String wxOpenid) {
+        this.wxOpenid = wxOpenid;
     }
 
     public Long getVisitEmployeeId() {

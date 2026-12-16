@@ -101,11 +101,17 @@ public class AppointmentService {
 
         Visitor visitor = visitorService.resolveOrCreate(v.visitorName, v.visitorIdCard, v.visitorPhone,
                 request.visitor().company());
-        // 微信一键登录：首次预约成功后把 openid 绑到访客档案，下次进小程序直接能看到「我的预约」
-        if (request.wxOpenid() != null && !request.wxOpenid().isBlank()) {
-            String openid = request.wxOpenid().trim();
+        // 微信归属（2026-12-16）：
+        //   1) 访客档案的主微信只做「首次绑定」，后提交的微信不会把它抢走；
+        //   2) 这一单的提交者 openid 记在 appointment.wx_openid 上，「我的预约」= 自己档案 + 自己提交的单。
+        String wxOpenid = request.wxOpenid() == null || request.wxOpenid().isBlank()
+                ? null : request.wxOpenid().trim();
+        if (wxOpenid != null) {
             // 列宽 64：mock 模式 openid 是 "mock-" + code，正常不会超，截断只是兜底
-            visitorRepository.bindWxOpenid(visitor.getId(), openid.length() > 64 ? openid.substring(0, 64) : openid);
+            if (wxOpenid.length() > 64) {
+                wxOpenid = wxOpenid.substring(0, 64);
+            }
+            visitorRepository.bindWxOpenidIfAbsent(visitor.getId(), wxOpenid);
         }
         if (source == Appointment.SOURCE_SELF || source == Appointment.SOURCE_INVITE) {
             visitorService.agree(visitor.getId(), source == Appointment.SOURCE_INVITE ? 2 : 1,
@@ -121,6 +127,7 @@ public class AppointmentService {
         appointment.setAppointmentNo(nextAppointmentNo());
         appointment.setSource(source);
         appointment.setVisitorId(visitor.getId());
+        appointment.setWxOpenid(wxOpenid);
         appointment.setVisitEmployeeId(v.visitEmployeeId);
         appointment.setVisitPhoneEnc(v.visitPhone == null ? null : crypto.encrypt(v.visitPhone));
         appointment.setVisitPhoneMask(v.visitPhone == null ? null : CryptoService.maskPhone(v.visitPhone));
@@ -226,11 +233,22 @@ public class AppointmentService {
      *                 各自映射成一组状态码（见 docs/02 §6）
      */
     public PageResult<AppointmentView> listByVisitor(Long visitorId, List<Integer> statuses, int page, int size) {
+        return listByVisitor(visitorId, null, statuses, page, size);
+    }
+
+    /**
+     * 「我的预约」：自己名下的访客档案预约 + 自己微信提交的单（{@code wxOpenid}，可为空）。
+     *
+     * <p>2026-12-16：以前只按访客档案查，而档案只有一个 {@code wx_openid} 槽位、谁提交谁抢占，
+     * 结果原微信看不到自己的单、提交别人身份证的微信反而看到那人的全部历史。
+     */
+    public PageResult<AppointmentView> listByVisitor(Long visitorId, String wxOpenid,
+                                                     List<Integer> statuses, int page, int size) {
         int safePage = Math.max(page, 1);
         int safeSize = Math.min(Math.max(size, 1), 100);
-        List<Appointment> rows = appointmentRepository.findByVisitorStatuses(visitorId, statuses,
+        List<Appointment> rows = appointmentRepository.findByOwner(visitorId, wxOpenid, statuses,
                 (safePage - 1) * safeSize, safeSize);
-        long total = appointmentRepository.countByVisitorStatuses(visitorId, statuses);
+        long total = appointmentRepository.countByOwner(visitorId, wxOpenid, statuses);
         List<AppointmentView> views = rows.stream()
                 .map(a -> toView(a, visitorRepository.findById(a.getVisitorId()).orElse(null)))
                 .toList();

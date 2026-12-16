@@ -167,10 +167,12 @@ public class AppVisitorController {
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest http) {
         // 整改第 19 项：不再要求先被授予访客身份；员工/微信登录也能看到自己的申请。
-        // 2026-12-02 修正：token 里的 sub 是脱敏手机号，按手机号查不到访客档案，改为
-        // 「先按本微信 openid 反查（提交预约时会绑 openid），再退回手机号」。
-        Long visitorId = resolveVisitorId(http);
-        if (visitorId == null) {
+        // 2026-12-16：「我的预约」= 自己名下的访客档案预约 + 自己微信提交的单（appointment.wx_openid）。
+        // 以前只按访客档案查，而档案的 wx_openid 是单一槽位、谁提交谁抢占：
+        // 原微信看不到自己的单，提交别人身份证的微信反而继承了那人的全部历史。
+        String openid = openidOf(http);
+        Long visitorId = resolveVisitorId(http, openid);
+        if (visitorId == null && openid == null) {
             return ApiResponse.ok(PageResult.of(0, Math.max(page, 1), Math.max(size, 1),
                     java.util.List.<AppointmentView>of()));
         }
@@ -179,7 +181,7 @@ public class AppVisitorController {
         if (codes.isEmpty() && status != null) {
             codes = java.util.List.of(status);
         }
-        return ApiResponse.ok(appointmentService.listByVisitor(visitorId, codes, page, size));
+        return ApiResponse.ok(appointmentService.listByVisitor(visitorId, openid, codes, page, size));
     }
 
     /** 解析 {@code statuses=20,25}；非法/空返回空集合（= 全部）。 */
@@ -202,24 +204,31 @@ public class AppVisitorController {
         return codes;
     }
 
-    /** 当前登录人对应的访客档案 id：访客身份直接用，员工/微信身份按 openid → 手机号反查。 */
-    private Long resolveVisitorId(HttpServletRequest http) {
-        if (AppAuthInterceptor.isVisitor(http)) {
-            return AppAuthInterceptor.subjectId(http);
+    /**
+     * 当前登录人对应的访客档案 id。
+     *
+     * <p>2026-12-16 起，微信登录的 token 里带 {@code openid} claim，访客身份<b>以档案主微信（openid）为准</b>：
+     * 旧口径下 visitor.wx_openid 会被后来提交的微信抢占，抢占期间签发的 token 里 uid 指向的是别人的档案，
+     * 不能全信。没有 openid claim 的老 token 在过期前沿用 uid 兼容。
+     * 员工/审批人身份按 openid → 员工手机号 → 脱敏手机号三级回退。
+     */
+    private Long resolveVisitorId(HttpServletRequest http, String openid) {
+        Long subjectId = AppAuthInterceptor.subjectId(http);
+        boolean visitorRole = AppAuthInterceptor.isVisitor(http);
+        if (visitorRole && openid != null) {
+            return visitorService.findIdByOpenid(openid);
         }
-        Long bindId = AppAuthInterceptor.bindId(http);
-        if (bindId != null) {
-            String openid = wxBindingRepository.findById(bindId)
-                    .map(com.fangke.visitor.wxbind.repository.WxBindingRepository.Binding::openid)
-                    .orElse(null);
+        if (visitorRole && subjectId != null && subjectId > 0) {
+            return subjectId;
+        }
+        if (openid != null) {
             Long byOpenid = visitorService.findIdByOpenid(openid);
             if (byOpenid != null) {
                 return byOpenid;
             }
         }
         // 员工身份：用员工档案的手机号 HMAC 反查（token 里的手机号是脱敏值，不能直接用）
-        Long subjectId = AppAuthInterceptor.subjectId(http);
-        if (subjectId != null) {
+        if (subjectId != null && subjectId > 0) {
             var employee = employeeRepository.findById(subjectId).orElse(null);
             if (employee != null) {
                 Long byPhone = visitorService.findIdByPhoneHmac(employee.getPhoneHmac());
@@ -229,6 +238,21 @@ public class AppVisitorController {
             }
         }
         return visitorService.findIdByPhone(AppAuthInterceptor.phone(http));
+    }
+
+    /** 当前 token 对应的微信 openid：优先 token 里的 claim，老 token / 手机号登录回落到 wx_binding。 */
+    private String openidOf(HttpServletRequest http) {
+        String openid = AppAuthInterceptor.openid(http);
+        if (openid != null) {
+            return openid;
+        }
+        Long bindId = AppAuthInterceptor.bindId(http);
+        if (bindId != null) {
+            return wxBindingRepository.findById(bindId)
+                    .map(com.fangke.visitor.wxbind.repository.WxBindingRepository.Binding::openid)
+                    .orElse(null);
+        }
+        return null;
     }
 
     @GetMapping("/appointment/{appointmentNo}")
@@ -254,10 +278,15 @@ public class AppVisitorController {
                 .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_INVALID,
                         "预约单不存在：" + appointmentNo));
         Long subjectId = AppAuthInterceptor.subjectId(request);
-        boolean owner = java.util.Objects.equals(appointment.getVisitorId(), subjectId)
-                || java.util.Objects.equals(appointment.getVisitEmployeeId(), subjectId)
-                // 员工/微信身份提交的单：按 openid 反查到的访客档案归属
-                || java.util.Objects.equals(appointment.getVisitorId(), resolveVisitorId(request));
+        String openid = openidOf(request);
+        Long ownVisitorId = resolveVisitorId(request, openid);
+        boolean owner = java.util.Objects.equals(appointment.getVisitorId(), ownVisitorId)
+                // 2026-12-16：这一单就是我当前微信提交的
+                || (openid != null && openid.equals(appointment.getWxOpenid()));
+        if (!owner && !AppAuthInterceptor.isVisitor(request) && subjectId != null && subjectId > 0) {
+            // 员工身份：被访人是我
+            owner = java.util.Objects.equals(appointment.getVisitEmployeeId(), subjectId);
+        }
         if (!owner) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只能查看自己的预约");
         }

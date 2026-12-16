@@ -13,6 +13,13 @@ export function getToken(): string {
   return uni.getStorageSync(TOKEN_KEY) || ''
 }
 
+let unauthorizedHandler: (() => void) | null = null
+
+/** 401 时的回调（由 store/auth 注册：清内存里的登录态，避免 storage 清了、auth.token 还在导致不再重新登录）。 */
+export function setUnauthorizedHandler(handler: () => void) {
+  unauthorizedHandler = handler
+}
+
 export function setToken(token: string) {
   uni.setStorageSync(TOKEN_KEY, token)
 }
@@ -64,7 +71,13 @@ export function request<T>(method: Method, path: string, data?: unknown,
         const status = res.statusCode
         if (status === 401) {
           clearAuth()
+          if (unauthorizedHandler) unauthorizedHandler()
+          // #ifndef MP-WEIXIN
           uni.reLaunch({ url: '/pages/login/login' })
+          // #endif
+          // #ifdef MP-WEIXIN
+          // 小程序没有登录页（pages.json 里只有 H5 管理端才有）：静默重登交给页面的 ensureVisitorLogin
+          // #endif
           reject(new Error('登录已过期'))
           return
         }

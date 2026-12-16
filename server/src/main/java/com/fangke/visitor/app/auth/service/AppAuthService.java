@@ -177,7 +177,11 @@ public class AppAuthService {
             roles.add(ROLE_APPROVER);
             roles.addAll(binding.get().roleCodes());
         }
-        String token = jwtService.issue(subjectId, phoneMask, roles, binding.map(WxBindingRepository.Binding::id).orElse(null));
+        // 访客手机号登录：带上档案主微信，我的预约才能按 openid 归属查到（2026-12-16）
+        String openid = ROLE_VISITOR.equals(role)
+                ? visitorRepository.findWxOpenidById(subjectId).orElse(null) : null;
+        String token = jwtService.issue(subjectId, phoneMask, roles,
+                binding.map(WxBindingRepository.Binding::id).orElse(null), openid);
         log.info("App 登录成功 role={} subjectId={} phone={} 微信角色={}", role, subjectId, phoneMask,
                 binding.map(WxBindingRepository.Binding::roleCodes).orElse(List.of()));
         return new LoginResult(token, role, subjectId, name, phoneMask, jwtService.ttlSeconds());
@@ -233,7 +237,7 @@ public class AppAuthService {
         String phoneMask = binding != null ? binding.phoneMask()
                 : visitor.map(Visitor::getPhoneMask).orElse("微信用户");
         String token = jwtService.issue(subjectId, phoneMask, roles,
-                binding == null ? null : binding.id());
+                binding == null ? null : binding.id(), openid);
         log.info("微信一键登录 openid={} role={} subjectId={} 角色={}", openid, role, subjectId, roles);
         return new WxLoginResult(token, role, subjectId, name, openid, subjectId > 0,
                 jwtService.ttlSeconds(), props.getWx().isMock(), roleCodes, approver,

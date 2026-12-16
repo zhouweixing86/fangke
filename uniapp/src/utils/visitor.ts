@@ -1,19 +1,24 @@
 import { wxLogin } from '@/api'
-import { applyWxLogin, auth, cacheWxCode, withFreshWxCode } from '@/store/auth'
+import { getToken } from '@/api/http'
+import { auth, applyWxLogin, cacheWxCode, withFreshWxCode } from '@/store/auth'
+
+/** 最近一次静默登录时间：subjectId=0 的审批人 token 也允许在 60 秒内复用，避免每个页面反复 wx.login */
+let lastLoginAt = 0
+const RELOGIN_GRACE_MS = 60_000
 
 /**
  * 确保拿到「可用的访客登录态」。
  *
  * <p>小程序的身份来自静默 wx.login：第一次进来只能拿到未绑定的 token（subjectId=0），
  * 只有提交过一次预约、后端把 openid 绑到访客档案后，再登录才会带上 subjectId。
- * 所以「我的预约」这类需要身份的页面必须按下面条件重新登录，而不是"有 token 就直接用"：
- * 没有 token，或者 token 里的 subjectId 还是 0（未绑定）。
  *
- * @param force 强制重新登录（例如刚提交完预约，需要立刻刷新绑定状态）
+ * <p>2026-12-16：可用判定改为「storage 里有 token 且（subjectId>0 或 刚登录过）」。
+ * 以前只要角色里有 APP_APPROVER 就认为可用，扫过部门二维码的人（token subjectId=0）
+ * 换一台手机 / 重新进小程序也不会重新登录，「我的预约」永远是空的。
  */
 export async function ensureVisitorLogin(force = false): Promise<void> {
-  const usable = !!auth.token && auth.kind === 'APP' &&
-    (auth.subjectId > 0 || auth.roles.indexOf('APP_APPROVER') >= 0)
+  const tokenAlive = !!getToken() && auth.kind === 'APP' && !!auth.role
+  const usable = tokenAlive && (auth.subjectId > 0 || (!force && Date.now() - lastLoginAt < RELOGIN_GRACE_MS))
   if (!force && usable) {
     return
   }
@@ -24,6 +29,7 @@ export async function ensureVisitorLogin(force = false): Promise<void> {
   applyWxLogin(login.result)
   // mock 模式下 openid 由 code 派生，必须复用同一个 code 才能保持身份稳定
   cacheWxCode(login.code, !!login.result.mock)
+  lastLoginAt = Date.now()
 }
 
 /**

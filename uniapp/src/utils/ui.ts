@@ -52,6 +52,32 @@ export function isSubscribeAccepted(tmplId: string): boolean {
 }
 
 /**
+ * 请求一次一次性订阅授权（2026-12-16）：**必须在用户点击的事件处理函数里直接调用**。
+ *
+ * <p>微信的一次性订阅规则是「一次授权 = 一条可下发额度」，额度用完必须用户再点一次。
+ * 之前页面在 onShow 里静默调 requestSubscribeMessage 补额度（accumulateSubscribe），
+ * 但微信只接受用户点击触发的调用，静默调用会直接失败 —— 所以收完第一条就再也收不到了。
+ * 现在改成页面顶部常驻一个可点的「开启/续订微信提醒」条，每点一次 success=accept 就 +1 条额度。
+ *
+ * @returns accept / reject / ban / fail / unsupported
+ */
+export function requestOneSubscribe(tmplId: string): Promise<string> {
+  if (!tmplId) return Promise.resolve('unsupported')
+  // #ifdef MP-WEIXIN
+  return new Promise((resolve) => {
+    uni.requestSubscribeMessage({
+      tmplIds: [tmplId],
+      success: (res: Record<string, string>) => resolve(String(res?.[tmplId] || '')),
+      fail: () => resolve('fail')
+    })
+  })
+  // #endif
+  // #ifndef MP-WEIXIN
+  return Promise.resolve('unsupported')
+  // #endif
+}
+
+/**
  * 静默累积额度：只对已同意过的模板调用，不弹窗、失败静默。
  *
  * <p>由页面 onShow 调用，无需用户点击。

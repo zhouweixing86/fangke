@@ -719,8 +719,10 @@ public class AppProperties {
         private String todoTemplateId = "";
         /** 审批结果通知模板 ID（发给访客）。 */
         private String resultTemplateId = "";
-        /** 点击消息跳转的小程序页面。 */
+        /** 点击消息跳转的小程序页面（审批待办 → 我的审批）。 */
         private String page = "pages/employee/approvals";
+        /** 审批结果通知跳转的小程序页面（访客 → 我的预约，docs/26 §9.5）。 */
+        private String resultPage = "pages/visitor/index";
         /**
          * 待办模板「逻辑值 → 关键词」映射。
          *
@@ -766,6 +768,14 @@ public class AppProperties {
 
         public void setPage(String page) {
             this.page = page;
+        }
+
+        public String getResultPage() {
+            return resultPage;
+        }
+
+        public void setResultPage(String resultPage) {
+            this.resultPage = resultPage;
         }
 
         public Map<String, String> getTodoFields() {

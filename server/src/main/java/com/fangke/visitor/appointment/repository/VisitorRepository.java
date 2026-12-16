@@ -40,6 +40,17 @@ public interface VisitorRepository {
     void bindWxOpenid(Long visitorId, String wxOpenid);
 
     /**
+     * 「档案主微信」绑定（2026-12-16）：只在这个访客还没有主微信、且该微信也没绑给别的访客时才写入。
+     *
+     * <p>旧口径是每次提交预约都把 visitor.wx_openid 改成提交者的 openid（抢占），
+     * 导致原微信看不到自己的单、别人提交这张身份证反而继承了全部历史。默认实现沿用旧行为，
+     * 方便测试替身；生产实现见 {@code JdbcVisitorRepository}。
+     */
+    default void bindWxOpenidIfAbsent(Long visitorId, String wxOpenid) {
+        bindWxOpenid(visitorId, wxOpenid);
+    }
+
+    /**
      * 访客绑定的 openid（订阅消息投递用）。
      *
      * <p>默认返回空，方便测试替身只实现自己关心的方法。

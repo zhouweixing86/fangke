@@ -195,7 +195,7 @@ import { onShareAppMessage, onShow } from '@dcloudio/uni-app'
 import { computed, reactive, ref } from 'vue'
 import { createAppointment, appDictOptions, listAppGates } from '@/api'
 import type { GateOption, VisitDictOption } from '@/api/types'
-import { visitorOpenid } from '@/utils/visitor'
+import { ensureVisitorLogin, visitorOpenid } from '@/utils/visitor'
 import { alert, showToast } from '@/utils/ui'
 
 interface Mate {
@@ -451,6 +451,8 @@ async function submit() {
         '—' + form.endTime + ' 内有效，时段外刷码不放行。',
       '提交成功'
     )
+    // 提交后强制重新登录一次：拿到最新的访客档案绑定（subjectId）/ openid 归属，「我的预约」才查得到这单
+    await ensureVisitorLogin(true).catch(() => undefined)
     uni.redirectTo({ url: '/pages/visitor/index' })
   } finally {
     submitting.value = false

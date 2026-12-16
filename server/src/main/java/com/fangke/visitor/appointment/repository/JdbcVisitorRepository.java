@@ -201,6 +201,28 @@ public class JdbcVisitorRepository implements VisitorRepository {
         jdbc.update("UPDATE visitor SET wx_openid = ? WHERE id = ?", wxOpenid, visitorId);
     }
 
+    /**
+     * 「档案主微信」绑定（2026-12-16）：不抢占。
+     * <ul>
+     *   <li>该微信已经绑了别的访客 → 不动（一个微信不会因为替别人预约就改属别人）；</li>
+     *   <li>该访客已有主微信 → 不动（另一个微信提交同一张身份证不改变档案归属）；</li>
+     *   <li>都没有 → 写入 wx_openid（条件更新，避免并发覆盖）。</li>
+     * </ul>
+     */
+    @Override
+    public void bindWxOpenidIfAbsent(Long visitorId, String wxOpenid) {
+        if (visitorId == null || wxOpenid == null || wxOpenid.isBlank()) {
+            return;
+        }
+        Integer taken = jdbc.queryForObject(
+                "SELECT COUNT(1) FROM visitor WHERE wx_openid = ? AND id <> ?",
+                Integer.class, wxOpenid, visitorId);
+        if (taken != null && taken > 0) {
+            return;
+        }
+        jdbc.update("UPDATE visitor SET wx_openid = ? WHERE id = ? AND wx_openid IS NULL", wxOpenid, visitorId);
+    }
+
     @Override
     public Optional<String> findWxOpenidById(Long visitorId) {
         if (visitorId == null) {

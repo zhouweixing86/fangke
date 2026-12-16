@@ -47,6 +47,8 @@ class AppointmentServiceTest {
     static class InMemoryVisitorRepository implements VisitorRepository {
         final Map<Long, Visitor> store = new LinkedHashMap<>();
         final List<String> consents = new ArrayList<>();
+        /** visitorId → 档案主微信（首次绑定后不抢占，2026-12-16） */
+        final Map<Long, String> mainOpenid = new LinkedHashMap<>();
         final AtomicLong seq = new AtomicLong();
 
         @Override
@@ -79,12 +81,26 @@ class AppointmentServiceTest {
 
         @Override
         public Optional<Visitor> findByWxOpenid(String wxOpenid) {
-            return Optional.empty();
+            return mainOpenid.entrySet().stream()
+                    .filter(e -> e.getValue().equals(wxOpenid))
+                    .map(e -> store.get(e.getKey()))
+                    .filter(java.util.Objects::nonNull)
+                    .findFirst();
         }
 
         @Override
         public void bindWxOpenid(Long visitorId, String wxOpenid) {
-            // 单测不校验 openid 绑定
+            mainOpenid.values().removeIf(wxOpenid::equals);
+            mainOpenid.put(visitorId, wxOpenid);
+        }
+
+        @Override
+        public void bindWxOpenidIfAbsent(Long visitorId, String wxOpenid) {
+            boolean openidTaken = mainOpenid.entrySet().stream()
+                    .anyMatch(e -> e.getValue().equals(wxOpenid) && !e.getKey().equals(visitorId));
+            if (!openidTaken && !mainOpenid.containsKey(visitorId)) {
+                mainOpenid.put(visitorId, wxOpenid);
+            }
         }
 
         @Override
@@ -149,6 +165,28 @@ class AppointmentServiceTest {
             return store.values().stream()
                     .filter(a -> a.getVisitorId().equals(visitorId))
                     .filter(a -> status == null || a.getStatus() == status).count();
+        }
+
+        @Override
+        public List<Appointment> findByOwner(Long visitorId, String wxOpenid, List<Integer> statuses,
+                                             int offset, int limit) {
+            return store.values().stream()
+                    .filter(a -> (visitorId != null && visitorId.equals(a.getVisitorId()))
+                            || (wxOpenid != null && wxOpenid.equals(a.getWxOpenid())))
+                    .filter(a -> statuses == null || statuses.isEmpty() || statuses.contains(a.getStatus()))
+                    .sorted((x, y) -> Long.compare(y.getId(), x.getId()))
+                    .skip(Math.max(offset, 0))
+                    .limit(Math.max(limit, 0))
+                    .toList();
+        }
+
+        @Override
+        public long countByOwner(Long visitorId, String wxOpenid, List<Integer> statuses) {
+            return store.values().stream()
+                    .filter(a -> (visitorId != null && visitorId.equals(a.getVisitorId()))
+                            || (wxOpenid != null && wxOpenid.equals(a.getWxOpenid())))
+                    .filter(a -> statuses == null || statuses.isEmpty() || statuses.contains(a.getStatus()))
+                    .count();
         }
 
         @Override
@@ -530,5 +568,38 @@ class AppointmentServiceTest {
 
         assertEquals(1, service.listByVisitor(visitorId, List.of(50), 1, 50).getTotal(), "已签离");
         assertEquals(2, service.listByVisitor(visitorId, List.of(80, 90), 1, 50).getTotal(), "已撤销含撤回");
+    }
+
+    private AppointmentCreateRequest requestWithOpenid(String openid) {
+        return new AppointmentCreateRequest(
+                VISIT_PHONE, "行政部", "商务", "技术交流", "",
+                LocalDate.now().plusDays(1), LocalTime.of(9, 0), LocalTime.of(11, 0),
+                new AppointmentCreateRequest.VisitorInfo("张三", VISITOR_ID, "13900139000", "某某科技", null),
+                List.of(), "v1.0", null, null, null, null, null, null, null, openid, null, null, null, null);
+    }
+
+    @Test
+    @DisplayName("微信归属：同一身份证从另一个微信提交，不抢占档案主微信，只记在本单上")
+    void anotherWechatDoesNotStealVisitorBinding() {
+        AppointmentView first = service.create(requestWithOpenid("wx-A"), Appointment.SOURCE_SELF, "ip", "ua");
+        Appointment savedFirst = appointmentRepo.findByNo(first.appointmentNo()).orElseThrow();
+        Long visitorId = savedFirst.getVisitorId();
+        assertEquals("wx-A", visitorRepo.mainOpenid.get(visitorId), "首个微信成为档案主微信");
+        assertEquals("wx-A", savedFirst.getWxOpenid());
+        service.cancel(first.appointmentNo(), "test");
+
+        AppointmentView second = service.create(requestWithOpenid("wx-B"), Appointment.SOURCE_SELF, "ip", "ua");
+        Appointment savedSecond = appointmentRepo.findByNo(second.appointmentNo()).orElseThrow();
+        assertEquals(visitorId, savedSecond.getVisitorId(), "同一身份证复用同一访客档案");
+        assertEquals("wx-A", visitorRepo.mainOpenid.get(visitorId), "档案主微信仍是 wx-A，不被 wx-B 抢占");
+        assertEquals("wx-B", savedSecond.getWxOpenid(), "这一单记在提交者 wx-B 名下");
+
+        // 档案主人 wx-A 看得到自己名下全部预约；代提交的 wx-B 只看到自己提交的那一单；无关微信看不到
+        assertEquals(2, service.listByVisitor(visitorId, "wx-A", List.of(), 1, 50).getTotal());
+        PageResult<AppointmentView> byB = service.listByVisitor(null, "wx-B", List.of(), 1, 50);
+        assertEquals(1, byB.getTotal());
+        assertEquals(second.appointmentNo(), byB.getList().get(0).appointmentNo(),
+                "wx-B 不能继承 wx-A 的历史预约（如 12-02 的旧单）");
+        assertEquals(0, service.listByVisitor(null, "wx-C", List.of(), 1, 50).getTotal());
     }
 }

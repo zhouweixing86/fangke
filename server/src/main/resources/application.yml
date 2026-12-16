@@ -83,6 +83,8 @@ fangke:
       todo-template-id: ${WX_SUBSCRIBE_TODO:}
       result-template-id: ${WX_SUBSCRIBE_RESULT:}
       page: ${WX_SUBSCRIBE_PAGE:pages/employee/approvals}
+      # 审批结果通知是发给访客的，点开要落到「我的预约」而不是审批人的页面
+      result-page: ${WX_SUBSCRIBE_RESULT_PAGE:pages/visitor/index}
       # 关键词映射：左边逻辑值固定，右边填公众平台「我的模板」里的关键词（如 thing1）；
       # 留空表示模板里没有这个字段，就不下发。改这里只需重启服务，不用重新打包。
       todo-fields:

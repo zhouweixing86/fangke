@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { clearAuth, getStoredUser, getToken, setStoredUser, setToken } from '@/api/http'
+import { clearAuth, getStoredUser, getToken, setStoredUser, setToken, setUnauthorizedHandler } from '@/api/http'
 import type { AdminLoginResult } from '@/api/types'
 
 /** 登录身份种类：APP=访客/员工（手机号验证码），ADMIN=后台账号（账号密码） */
@@ -35,6 +35,19 @@ function restore(): AuthState {
 }
 
 export const auth = reactive<AuthState>(restore())
+
+/** 401 后清空内存里的登录态（storage 已由 http.ts 清掉）：下次 ensureVisitorLogin 才会真正重新登录。 */
+export function resetAuthState() {
+  auth.token = ''
+  auth.kind = 'APP'
+  auth.name = ''
+  auth.role = ''
+  auth.roles = []
+  auth.subjectId = 0
+  auth.phoneMask = ''
+  auth.openid = ''
+}
+setUnauthorizedHandler(resetAuthState)
 
 function persist(token: string, user: StoredUser) {
   setToken(token)

@@ -1,9 +1,9 @@
 <template>
   <view class="page">
-    <!-- 订阅消息授权必须由用户点击触发（微信限制），所以做成一条可点的横幅 -->
-    <view v-if="needSub" class="sub-bar" @click="onSubscribe">
-      <text class="sub-text">开启「审批结果」微信通知，通过/驳回第一时间知道</text>
-      <text class="sub-btn">开启</text>
+    <!-- 订阅消息授权必须由用户点击触发（微信限制）：常驻可点横幅，每点一次 +1 条额度 -->
+    <view v-if="SUB_RESULT" class="sub-bar" @click="onSubscribe">
+      <text class="sub-text">开启「审批结果」微信提醒：微信规定一次授权只能收 1 条，多点几次可多备几条额度</text>
+      <text class="sub-btn">{{ subscribeTimes > 0 ? '再点 +1' : '开启' }}</text>
     </view>
 
     <!-- 分类页签常驻：某个分类没有单子时也要能切回来 -->
@@ -58,7 +58,7 @@ import { cancelAppointment, myAppointments } from '@/api'
 import type { AppointmentView } from '@/api/types'
 import { auth } from '@/store/auth'
 import { ensureVisitorLogin } from '@/utils/visitor'
-import { confirm as confirmBox, accumulateSubscribe, isSubscribeAccepted, markSubscribeResult, showToast } from '@/utils/ui'
+import { confirm as confirmBox, markSubscribeResult, requestOneSubscribe, showToast } from '@/utils/ui'
 
 /**
  * 分类页签（2026-12-08 甲方口径）：全部 / 待审批 / 已审批 / 已签离 / 已撤销。
@@ -81,37 +81,23 @@ const loading = ref(false)
 
 /** 订阅消息（docs/26 B1）：模板 ID 来自构建环境变量，没配就不显示入口 */
 const SUB_RESULT = import.meta.env.VITE_WX_SUB_RESULT || ''
-const SUB_COOLDOWN_MS = 12 * 3600 * 1000
-const needSub = ref(false)
+const subscribeTimes = ref(0)
 
-function refreshNeedSub() {
-  if (!SUB_RESULT || list.value.length === 0) {
-    needSub.value = false
-    return
+/**
+ * 微信一次性订阅：一次授权 = 一条额度，收完要用户再点一次（且只能用户点击触发，
+ * onShow 静默调会失败）。2026-12-16 起改成常驻可点横幅，每点一次 +1 条。
+ */
+async function onSubscribe() {
+  const res = await requestOneSubscribe(SUB_RESULT)
+  markSubscribeResult(SUB_RESULT, res)
+  if (res === 'accept') {
+    subscribeTimes.value += 1
+    showToast('已开启：本次 +1 条微信提醒额度，可再点几次多备几条')
+  } else if (res === 'reject' || res === 'ban') {
+    showToast('未开启，可在右上角「···」→ 设置里允许订阅消息')
+  } else if (res === 'fail') {
+    showToast('开启失败，请稍后再点一次')
   }
-  const last = Number(uni.getStorageSync('wx_sub_result_at') || 0)
-  // 已长期同意过的用户不再显示横幅，靠静默累积补额度
-  needSub.value = !isSubscribeAccepted(SUB_RESULT) && Date.now() - last > SUB_COOLDOWN_MS
-}
-
-/** 微信要求 requestSubscribeMessage 必须由用户点击触发，不能页面加载时自动调 */
-function onSubscribe() {
-  // #ifdef MP-WEIXIN
-  uni.requestSubscribeMessage({
-    tmplIds: [SUB_RESULT],
-    success: (res: Record<string, string>) => {
-      markSubscribeResult(SUB_RESULT, res?.[SUB_RESULT])
-    },
-    complete: () => {
-      // 无论同意还是拒绝，12 小时内不再打扰
-      uni.setStorageSync('wx_sub_result_at', Date.now())
-      needSub.value = false
-    }
-  })
-  // #endif
-  // #ifndef MP-WEIXIN
-  needSub.value = false
-  // #endif
 }
 
 function tagClass(status: number) {
@@ -192,10 +178,7 @@ async function load() {
 
 onShow(async () => {
   await ensureLogin()
-  // 已同意过的用户：每次进页面静默补一条额度（不弹窗），抵近长期订阅
-  accumulateSubscribe([SUB_RESULT])
   await load()
-  refreshNeedSub()
 })
 
 onPullDownRefresh(async () => {

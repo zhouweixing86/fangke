@@ -84,7 +84,7 @@ public class WxSubscribeService {
         Map<String, String> values = baseValues(info);
         values.put("progress", "待审批");
         values.put("now", MINUTE.format(LocalDateTime.now()));
-        send("待办", sub.getTodoTemplateId(), sub.getTodoFields(), openid, values);
+        send("待办", sub.getTodoTemplateId(), sub.getTodoFields(), openid, values, sub.getPage());
     }
 
     /** 审批结果：发给访客（预约时绑定的微信）。 */
@@ -99,7 +99,8 @@ public class WxSubscribeService {
             values.put("progress", passed ? "已通过" : "已驳回");
             values.put("reason", reason == null ? "" : reason);
             values.put("now", MINUTE.format(LocalDateTime.now()));
-            send("结果", sub.getResultTemplateId(), sub.getResultFields(), openid, values);
+            send("结果", sub.getResultTemplateId(), sub.getResultFields(), openid, values,
+                    sub.getResultPage());
         });
     }
 
@@ -127,7 +128,7 @@ public class WxSubscribeService {
     }
 
     private void send(String kind, String templateId, Map<String, String> fieldMap,
-                      String openid, Map<String, String> values) {
+                      String openid, Map<String, String> values, String page) {
         try {
             Map<String, Object> data = new LinkedHashMap<>();
             fieldMap.forEach((logical, key) -> {
@@ -143,7 +144,7 @@ public class WxSubscribeService {
             Map<String, Object> body = new LinkedHashMap<>();
             body.put("touser", openid);
             body.put("template_id", templateId);
-            body.put("page", props.getWx().getSubscribe().getPage());
+            body.put("page", page);
             body.put("data", data);
             HttpResponse<String> resp = http.send(HttpRequest.newBuilder()
                             .uri(URI.create(SEND_URL + wxacodeService.accessToken()))
