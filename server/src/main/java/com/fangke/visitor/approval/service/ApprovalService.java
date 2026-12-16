@@ -194,6 +194,7 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
                 dispatchCc(cc.targetValue(), appointment, "提交时");
             }
         }
+        notifyTodo(firstTaskId, appointment);
         log.info("创建审批任务 appointment={} 模板={} 节点1={} 已快照{}层",
                 appointment.getAppointmentNo(), templateId, first.nodeName(), chain.size());
     }
@@ -373,6 +374,7 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
             appointment.setStatus(Appointment.PENDING_L2);
             appointment.setCurrentTaskId(nextTaskId);
             appointmentRepository.update(appointment);
+            notifyTodo(nextTaskId, appointment);
             log.info("进入下一审批节点（快照） appointment={} 节点={}({})",
                     appointment.getAppointmentNo(), nextFlow.seq(), nextFlow.nodeName());
             return new PassResult(appointment.getAppointmentNo(), appointment.getStatus(),
@@ -392,6 +394,7 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
         appointment.setStatus(Appointment.PENDING_L2);
         appointment.setCurrentTaskId(nextTaskId);
         appointmentRepository.update(appointment);
+        notifyTodo(nextTaskId, appointment);
         log.info("进入下一审批节点 appointment={} 节点={}({})",
                 appointment.getAppointmentNo(), next.seq(), next.nodeName());
         return new PassResult(appointment.getAppointmentNo(), appointment.getStatus(),
@@ -472,10 +475,24 @@ public class ApprovalService implements ApprovalStarter, ReminderPort {
         }
         taskRepository.markReminder(taskId);
         actionRepository.insert(taskId, task.appointmentId(), operatorId, ACTION_REMIND, null, null);
-        notifyPort.reminder(task.assigneeId(), taskId);
+        appointmentRepository.findById(task.appointmentId())
+                .ifPresent(appointment -> notifyPort.reminder(task, appointment));
         int remaining = config.reminderMaxPerTask() - task.reminderCount() - 1;
         log.info("催办 task={} operator={} 剩余次数={}", taskId, operatorId, remaining);
         return remaining;
+    }
+
+    /** 新建待办后通知能处理它的审批人（站内消息 + 微信订阅消息）；通知失败不能影响审批主流程。 */
+    private void notifyTodo(Long taskId, Appointment appointment) {
+        if (taskId == null || taskId <= 0L) {
+            return;
+        }
+        try {
+            taskRepository.findById(taskId).ifPresent(task -> notifyPort.approvalTodo(task, appointment));
+        } catch (Exception e) {
+            log.warn("待办通知失败 appointment={} task={}：{}",
+                    appointment.getAppointmentNo(), taskId, e.getMessage());
+        }
     }
 
     /** 按预约单催办：找到当前待处理任务后走同一套限流逻辑。 */

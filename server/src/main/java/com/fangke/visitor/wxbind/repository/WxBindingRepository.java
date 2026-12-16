@@ -29,6 +29,16 @@ public class WxBindingRepository {
                           List<String> roleCodes) {
     }
 
+    /** 通知 / 订阅消息收件人：一个微信绑定（部门二维码 / 角色二维码绑定的人不一定有员工档案）。 */
+    public record Recipient(long bindingId, String openid, Long employeeId) {
+    }
+
+    private static final RowMapper<Recipient> RECIPIENT_MAPPER = (rs, i) -> {
+        long employeeId = rs.getLong("employee_id");
+        Long employee = rs.wasNull() ? null : employeeId;
+        return new Recipient(rs.getLong("id"), rs.getString("openid"), employee);
+    };
+
     private static final RowMapper<Binding> BINDING_MAPPER = (rs, i) -> new Binding(
             rs.getLong("id"),
             rs.getString("openid"),
@@ -147,6 +157,68 @@ public class WxBindingRepository {
                         WHERE employee_id = ? AND status = 1
                         ORDER BY id DESC LIMIT 1
                         """, (rs, i) -> rs.getString(1), employeeId).stream().findFirst();
+    }
+
+    /** 按员工反查微信绑定（历史「员工任务」通知用）。 */
+    public Optional<Recipient> findRecipientByEmployeeId(long employeeId) {
+        return jdbc.query("""
+                        SELECT id, openid, employee_id FROM wx_binding
+                        WHERE employee_id = ? AND status = 1
+                        ORDER BY id DESC LIMIT 1
+                        """, RECIPIENT_MAPPER, employeeId).stream().findFirst();
+    }
+
+    /**
+     * 能处理某张申请单待办的微信绑定人（与小程序「我的审批」待办可见范围同口径）：
+     * 绑定了申请单部门的人（{@code wx_binding_dept}）+ 绑定了该任务角色的人（{@code wx_binding_role}）。
+     */
+    public List<Recipient> findTaskRecipients(java.util.Collection<Long> deptIds, String roleCode) {
+        boolean hasDept = deptIds != null && !deptIds.isEmpty();
+        boolean hasRole = roleCode != null && !roleCode.isBlank();
+        if (!hasDept && !hasRole) {
+            return List.of();
+        }
+        StringBuilder sql = new StringBuilder(
+                "SELECT DISTINCT b.id, b.openid, b.employee_id FROM wx_binding b WHERE b.status = 1 AND (");
+        List<Object> args = new ArrayList<>();
+        if (hasDept) {
+            sql.append("EXISTS (SELECT 1 FROM wx_binding_dept d WHERE d.binding_id = b.id AND d.dept_id IN (")
+                    .append(String.join(",", java.util.Collections.nCopies(deptIds.size(), "?")))
+                    .append("))");
+            args.addAll(deptIds);
+        }
+        if (hasRole) {
+            if (hasDept) {
+                sql.append(" OR ");
+            }
+            sql.append("EXISTS (SELECT 1 FROM wx_binding_role r WHERE r.binding_id = b.id AND r.role_code = ?)");
+            args.add(roleCode);
+        }
+        sql.append(") ORDER BY b.id");
+        return jdbc.query(sql.toString(), RECIPIENT_MAPPER, args.toArray());
+    }
+
+    /** 某部门二维码绑定的全部微信（抄送等站内消息用）。 */
+    public List<Recipient> findRecipientsByDept(long deptId) {
+        return jdbc.query("""
+                        SELECT DISTINCT b.id, b.openid, b.employee_id FROM wx_binding b
+                        JOIN wx_binding_dept d ON d.binding_id = b.id
+                        WHERE b.status = 1 AND d.dept_id = ?
+                        ORDER BY b.id
+                        """, RECIPIENT_MAPPER, deptId);
+    }
+
+    /** 某角色绑定的全部微信（抄送等站内消息用）。 */
+    public List<Recipient> findRecipientsByRole(String roleCode) {
+        if (roleCode == null || roleCode.isBlank()) {
+            return List.of();
+        }
+        return jdbc.query("""
+                        SELECT DISTINCT b.id, b.openid, b.employee_id FROM wx_binding b
+                        JOIN wx_binding_role r ON r.binding_id = b.id
+                        WHERE b.status = 1 AND r.role_code = ?
+                        ORDER BY b.id
+                        """, RECIPIENT_MAPPER, roleCode);
     }
 
     /** 新增或更新微信绑定（openid 唯一），返回 binding id。 */

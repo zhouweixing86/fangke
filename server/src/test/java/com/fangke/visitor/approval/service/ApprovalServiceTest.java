@@ -439,8 +439,8 @@ class ApprovalServiceTest {
 
         NotifyPort notify = new NotifyPort() {
             @Override
-            public void approvalTodo(Long employeeId, Long appointmentId) {
-                notifications.add("todo:" + employeeId);
+            public void approvalTodo(ApprovalTask task, Appointment appointment) {
+                notifications.add("todo:" + task.id() + ":" + task.assigneeRole());
             }
 
             @Override
@@ -449,8 +449,8 @@ class ApprovalServiceTest {
             }
 
             @Override
-            public void reminder(Long employeeId, Long taskId) {
-                notifications.add("remind:" + employeeId);
+            public void reminder(ApprovalTask task, Appointment appointment) {
+                notifications.add("remind:" + task.id());
             }
         };
         DispatchTrigger dispatch = a -> dispatches.add(a.getAppointmentNo());
@@ -498,6 +498,8 @@ class ApprovalServiceTest {
         assertEquals("GUARD", task.assigneeRole());
         assertEquals(1, task.level());
         assertEquals(Appointment.PENDING_L1, appointment.getStatus());
+        assertTrue(notifications.contains("todo:" + task.id() + ":GUARD"),
+                "有新待办必须发通知（之前 approvalTodo 从来没人调用，审批人收不到任何提醒）");
         assertEquals(onlyTaskId(), appointment.getCurrentTaskId());
     }
 
@@ -602,6 +604,7 @@ class ApprovalServiceTest {
 
         int remaining = service.remind(onlyTaskId(), 99L);
         assertEquals(1, remaining, "默认上限 2 次，第一次后剩 1 次");
+        assertTrue(notifications.contains("remind:" + onlyTaskId()), "催办要提醒到真实审批人（不是 receiver_id=0）");
 
         BusinessException again = assertThrows(BusinessException.class,
                 () -> service.remind(onlyTaskId(), 99L));
@@ -641,6 +644,7 @@ class ApprovalServiceTest {
         assertTrue(ccs.isEmpty(), "提交时没配抄送就不发");
         ApprovalTask task1 = taskRepo.store.get(onlyTaskId());
         assertEquals("保安审核", task1.nodeName());
+        assertTrue(notifications.contains("todo:" + task1.id() + ":GUARD"), "第一节点要通知审批人");
 
         ApprovalService.PassResult r1 = service.guardPass(task1.id(), 99L, List.of("GUARD"), "ok", null);
         assertFalse(r1.dispatchStarted());
@@ -652,6 +656,7 @@ class ApprovalServiceTest {
         ApprovalTask task2 = pending.get(0);
         assertEquals("行政复核", task2.nodeName());
         assertEquals("ADMIN", task2.assigneeRole());
+        assertTrue(notifications.contains("todo:" + task2.id() + ":ADMIN"), "流转到下一节点要通知下一节点审批人");
 
         ApprovalService.PassResult r2 = service.guardPass(task2.id(), 99L, List.of("ADMIN"), "ok", null);
         assertTrue(r2.dispatchStarted());

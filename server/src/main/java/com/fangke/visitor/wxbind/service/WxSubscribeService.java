@@ -2,7 +2,6 @@ package com.fangke.visitor.wxbind.service;
 
 import com.fangke.visitor.appointment.repository.VisitorRepository;
 import com.fangke.visitor.config.AppProperties;
-import com.fangke.visitor.wxbind.repository.WxBindingRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -50,7 +49,6 @@ public class WxSubscribeService {
 
     private final AppProperties props;
     private final WxacodeService wxacodeService;
-    private final WxBindingRepository bindingRepository;
     private final VisitorRepository visitorRepository;
     private final HttpClient http = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5)).build();
@@ -59,11 +57,9 @@ public class WxSubscribeService {
 
     public WxSubscribeService(AppProperties props,
                               WxacodeService wxacodeService,
-                              WxBindingRepository bindingRepository,
                               VisitorRepository visitorRepository) {
         this.props = props;
         this.wxacodeService = wxacodeService;
-        this.bindingRepository = bindingRepository;
         this.visitorRepository = visitorRepository;
     }
 
@@ -74,18 +70,21 @@ public class WxSubscribeService {
                 && (!sub.getTodoTemplateId().isBlank() || !sub.getResultTemplateId().isBlank());
     }
 
-    /** 审批待办：发给审批人（员工绑定的微信）。 */
-    public void sendTodo(Long employeeId, VisitInfo info) {
+    /**
+     * 审批待办：按 openid 发给审批人。
+     *
+     * <p>2026-12-16：审批人是部门二维码 / 角色二维码绑定的微信（{@code wx_binding}），
+     * 未必有员工档案（{@code employee_id} 为空），所以按绑定的 openid 直接发，不能再用 employeeId 反查。
+     */
+    public void sendTodo(String openid, VisitInfo info) {
         AppProperties.Subscribe sub = props.getWx().getSubscribe();
-        if (!configured() || sub.getTodoTemplateId().isBlank() || employeeId == null) {
+        if (!configured() || sub.getTodoTemplateId().isBlank() || openid == null || openid.isBlank()) {
             return;
         }
-        bindingRepository.findOpenidByEmployeeId(employeeId).ifPresent(openid -> {
-            Map<String, String> values = baseValues(info);
-            values.put("progress", "待审批");
-            values.put("now", MINUTE.format(LocalDateTime.now()));
-            send("待办", sub.getTodoTemplateId(), sub.getTodoFields(), openid, values);
-        });
+        Map<String, String> values = baseValues(info);
+        values.put("progress", "待审批");
+        values.put("now", MINUTE.format(LocalDateTime.now()));
+        send("待办", sub.getTodoTemplateId(), sub.getTodoFields(), openid, values);
     }
 
     /** 审批结果：发给访客（预约时绑定的微信）。 */
@@ -107,13 +106,24 @@ public class WxSubscribeService {
     /** 与模板无关的逻辑值；某个逻辑值在映射里配了空关键词就不下发。 */
     private Map<String, String> baseValues(VisitInfo info) {
         Map<String, String> values = new LinkedHashMap<>();
-        values.put("name", info.name() == null ? "访客" : info.name());
+        values.put("name", nameValue(info.name()));
         values.put("no", info.no() == null ? "" : info.no());
         values.put("purpose", info.purpose() == null ? "" : info.purpose());
         values.put("start", info.start() == null ? "" : info.start());
         values.put("end", info.end() == null ? "" : info.end());
         values.put("range", info.range() == null ? "" : info.range());
         return values;
+    }
+
+    /**
+     * 微信 {@code name} 类型只收「纯汉字（≤10）」或「纯字母/符号（≤20）」，带数字整条消息会被 47003 拒掉
+     * （2026-12-16 实测：申请人叫「ZZ通知测试3」时微信直接报 argument invalid! data.name1.value invalid）。
+     * 名字里混了数字就把数字去掉，别因为一个名字让整条提醒发不出去。
+     */
+    static String nameValue(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        String cleaned = value.replaceAll("[0-9０-９]", "").trim();
+        return cleaned.isEmpty() ? "访客" : cleaned;
     }
 
     private void send(String kind, String templateId, Map<String, String> fieldMap,
@@ -147,8 +157,9 @@ public class WxSubscribeService {
             int errcode = node.path("errcode").asInt(0);
             if (errcode != 0) {
                 // 43101：用户未授权/已用完一次性订阅；47003：模板参数与模板关键词不匹配 —— 都不该影响业务
-                log.warn("订阅消息({})发送未成功 errcode={} errmsg={} openid={} template={}",
-                        kind, errcode, node.path("errmsg").asText(""), mask(openid), templateId);
+                log.warn("订阅消息({})发送未成功 errcode={} errmsg={} openid={} template={} 请求={}",
+                        kind, errcode, node.path("errmsg").asText(""), mask(openid), templateId,
+                        mapper.writeValueAsString(body));
                 return;
             }
             log.info("订阅消息({})已发送 openid={} template={}", kind, mask(openid), templateId);
@@ -159,18 +170,28 @@ public class WxSubscribeService {
 
     /** 按模板关键词前缀截断（微信对长度有限制，超长会 47003）。 */
     static String truncate(String key, String value) {
+        String trimmed = value.trim();
         int limit = 32;
         if (key.startsWith("thing")) {
             limit = 20;
         } else if (key.startsWith("name")) {
-            limit = 10;
+            // 微信 name 类型：纯字母/符号 20 以内，中文（含中英混合）按中文名算 10 个字内
+            limit = isAsciiOnly(trimmed) ? 20 : 10;
         } else if (key.startsWith("phrase")) {
             limit = 5;
         } else if (key.startsWith("number") || key.startsWith("amount") || key.startsWith("digit")) {
             limit = 32;
         }
-        String trimmed = value.trim();
         return trimmed.length() <= limit ? trimmed : trimmed.substring(0, limit);
+    }
+
+    private static boolean isAsciiOnly(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            if (value.charAt(i) > 0x7f) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private String mask(String openid) {

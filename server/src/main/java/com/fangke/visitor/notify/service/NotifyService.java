@@ -72,6 +72,19 @@ public class NotifyService {
     }
 
     /**
+     * 微信绑定人通知（小程序审批人的「消息」）：按 {@code wx_binding.id} 投递，
+     * 部门二维码绑定的人不一定有员工档案，不能按 employeeId 找。只发站内。
+     */
+    public boolean notifyWxBinding(Long bindingId, String templateCode, NotifyTemplates.Content content,
+                                   String bizType, String bizNo, String dedupSuffix) {
+        if (bindingId == null) {
+            return false;
+        }
+        return notify(Notification.RECEIVER_WXBIND, bindingId, templateCode, content,
+                bizType, bizNo, dedupSuffix, false);
+    }
+
+    /**
      * @return 站内消息是否新插入（false 表示已存在同内容通知，被去重）
      */
     public boolean notify(int receiverType, Long receiverId, String templateCode,
@@ -173,9 +186,13 @@ public class NotifyService {
                         .map(e -> e.getPhoneEnc() == null ? null : crypto.decrypt(e.getPhoneEnc()))
                         .orElse(null);
             }
-            return visitorRepository.findById(receiverId)
-                    .map(v -> v.getPhoneEnc() == null ? null : crypto.decrypt(v.getPhoneEnc()))
-                    .orElse(null);
+            if (receiverType == Notification.RECEIVER_VISITOR) {
+                return visitorRepository.findById(receiverId)
+                        .map(v -> v.getPhoneEnc() == null ? null : crypto.decrypt(v.getPhoneEnc()))
+                        .orElse(null);
+            }
+            // 后台账号 / 微信绑定人没有「手机号」通道，只发站内
+            return null;
         } catch (Exception e) {
             log.warn("解析手机号失败 receiver={}:{}：{}", receiverType, receiverId, e.getMessage());
             return null;

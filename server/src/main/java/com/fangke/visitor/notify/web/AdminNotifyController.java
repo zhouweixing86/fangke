@@ -102,6 +102,7 @@ public class AdminNotifyController {
         view.put("receiverTypeText", switch (n.receiverType()) {
             case Notification.RECEIVER_EMPLOYEE -> "员工";
             case Notification.RECEIVER_ADMIN -> "后台账号";
+            case Notification.RECEIVER_WXBIND -> "微信审批人";
             default -> "访客";
         });
         view.put("receiverId", n.receiverId());

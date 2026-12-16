@@ -40,7 +40,7 @@ public class AppNotifyController {
             @RequestParam(defaultValue = "20") int size,
             HttpServletRequest request) {
         int receiverType = receiverType(request);
-        Long receiverId = AppAuthInterceptor.subjectId(request);
+        Long receiverId = receiverId(request);
         PageResult<Notification> result = notifyService.list(receiverType, receiverId, unreadOnly, page, size);
         List<Map<String, Object>> list = result.getList().stream().map(this::toView).toList();
         return ApiResponse.ok(PageResult.of(result.getTotal(), result.getPage(), result.getSize(), list));
@@ -48,26 +48,39 @@ public class AppNotifyController {
 
     @GetMapping("/unread-count")
     public ApiResponse<Map<String, Object>> unreadCount(HttpServletRequest request) {
-        long count = notifyService.unreadCount(receiverType(request), AppAuthInterceptor.subjectId(request));
+        long count = notifyService.unreadCount(receiverType(request), receiverId(request));
         return ApiResponse.ok(Map.of("unread", count));
     }
 
     @PostMapping("/{id}/read")
     public ApiResponse<Void> markRead(@PathVariable Long id, HttpServletRequest request) {
-        notifyService.markRead(receiverType(request), AppAuthInterceptor.subjectId(request), id);
+        notifyService.markRead(receiverType(request), receiverId(request), id);
         return ApiResponse.ok();
     }
 
     @PostMapping("/read-all")
     public ApiResponse<Map<String, Object>> markAllRead(HttpServletRequest request) {
-        int count = notifyService.markAllRead(receiverType(request), AppAuthInterceptor.subjectId(request));
+        int count = notifyService.markAllRead(receiverType(request), receiverId(request));
         return ApiResponse.ok(Map.of("updated", count));
     }
 
+    /**
+     * 收件箱类型：扫过二维码的微信用 {@code RECEIVER_WXBIND}（按 {@code wx_binding.id} 投递），
+     * 因为部门二维码绑定的审批人未必有员工档案（{@code employee_id} 为空），
+     * 审批待办 / 催办 / 抄送都落在绑定这个收件箱里；其余仍是员工 / 访客。
+     */
     private int receiverType(HttpServletRequest request) {
+        if (AppAuthInterceptor.bindId(request) != null) {
+            return Notification.RECEIVER_WXBIND;
+        }
         return AppAuthInterceptor.isEmployee(request)
                 ? Notification.RECEIVER_EMPLOYEE
                 : Notification.RECEIVER_VISITOR;
+    }
+
+    private Long receiverId(HttpServletRequest request) {
+        Long bindId = AppAuthInterceptor.bindId(request);
+        return bindId != null ? bindId : AppAuthInterceptor.subjectId(request);
     }
 
     private Map<String, Object> toView(Notification n) {
